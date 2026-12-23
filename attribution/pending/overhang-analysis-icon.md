@@ -1,0 +1,1 @@
+| crates/look/icons/design/svg/model/overhang_analysis.svg | YBY CAD | original YBY CAD drawing, replacing a SolidCraft icon under LICENSE-BRAND | MIT OR Apache-2.0 |

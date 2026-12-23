@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <title>Isolate</title>
+  <path d="M23 23L41 23L41 41L23 41Z" fill="currentColor"/>
+  <path d="M10 20L10 10L20 10M44 10L54 10L54 20M54 44L54 54L44 54M20 54L10 54L10 44" fill="none" stroke="currentColor" stroke-width="4" stroke-linejoin="round" stroke-linecap="round"/>
+</svg>

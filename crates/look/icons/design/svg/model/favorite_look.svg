@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <title>Favorite look</title>
+  <circle cx="32" cy="34" r="20" fill="#b8c3cf" stroke="#34465b" stroke-width="2.55" stroke-linejoin="round" stroke-linecap="round"/>
+  <path d="M32 20L36.5 29.5L47 30.8L39.3 38L41.3 48.4L32 43.3L22.7 48.4L24.7 38L17 30.8L27.5 29.5Z" fill="#328bd3" stroke="#34465b" stroke-width="2.55" stroke-linejoin="round" stroke-linecap="round"/>
+</svg>

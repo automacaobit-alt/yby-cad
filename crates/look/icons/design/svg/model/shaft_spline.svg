@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <title>Shaft spline</title>
+  <path d="M55.52 36.77L54.14 41.27L46.1 41.5L43.98 44.06L45.26 52L41.1 54.21L35.26 48.69L31.94 49L27.23 55.52L22.73 54.14L22.5 46.1L19.94 43.98L12 45.26L9.79 41.1L15.31 35.26L15 31.94L8.48 27.23L9.86 22.73L17.9 22.5L20.02 19.94L18.74 12L22.9 9.79L28.74 15.31L32.06 15L36.77 8.48L41.27 9.86L41.5 17.9L44.06 20.02L52 18.74L54.21 22.9L48.69 28.74L49 32.06Z" fill="#b8c3cf" stroke="#34465b" stroke-width="2.55" stroke-linejoin="round" stroke-linecap="round"/>
+  <circle cx="32" cy="32" r="8" fill="none" stroke="#236ead" stroke-width="4.25" stroke-linejoin="round" stroke-linecap="round"/>
+</svg>

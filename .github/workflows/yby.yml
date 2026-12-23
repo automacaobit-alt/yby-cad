@@ -1,0 +1,208 @@
+name: YBY CAD
+
+# So roda quando alguem pede (aba Actions > YBY CAD > Run workflow), para nao gastar o
+# limite mensal do projeto privado sem querer.
+on:
+  workflow_dispatch:
+    inputs:
+      tarefa:
+        description: O que fazer
+        type: choice
+        options: [testes, programa, os dois]
+        default: testes
+      testes:
+        description: Quais testes rodar
+        type: choice
+        options: [so o que mudamos, toda a interface]
+        default: so o que mudamos
+
+permissions:
+  contents: read
+
+concurrency:
+  group: yby-${{ inputs.tarefa }}
+
+env:
+  CARGO_TERM_COLOR: never
+  CARGO_INCREMENTAL: "0"
+
+jobs:
+  testes:
+    name: Testes (Linux)
+    if: inputs.tarefa != 'programa'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 350
+    env:
+      CARGO_PROFILE_CI_DEBUG: "false"
+      RUST_MIN_STACK: "8388608"
+      # A maquina nao tem placa de video: o Mesa desenha por software.
+      SOLIDCRAFT_GPU: software
+      SOLIDCRAFT_REQUIRE_GPU: "1"
+      VIEWPORT_TEST_GPU: software
+      VIEWPORT_TEST_REQUIRE_GPU: "1"
+      PACOTES: -p solidcraft-ui-egui -p solidcraft-ui-kit --lib
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Abrir espaco e memoria
+        run: |
+          sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc /usr/local/.ghcup
+          # Acima de 85% de disco usado, warm_target.py apaga a compilacao guardada e recomeca do zero.
+          sudo rm -rf /opt/hostedtoolcache /usr/share/swift /usr/local/share/chromium /usr/local/share/powershell
+          sudo swapoff -a || true
+          sudo fallocate -l 16G /swap-yby && sudo chmod 600 /swap-yby
+          sudo mkswap /swap-yby && sudo swapon /swap-yby
+          df -h / ; free -h ; nproc
+      - name: Instalar o video por software
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends mesa-vulkan-drivers libvulkan1
+      - uses: taiki-e/install-action@4fead11d320dd82fe0017341561c0da863a5896b # v2.91.7
+        with:
+          tool: cargo-nextest
+      - name: Trazer o que ja foi compilado
+        id: guardado
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            target
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            ~/.cargo/git/db
+          key: testes-${{ runner.os }}-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: testes-${{ runner.os }}-
+      - name: Marcar o que mudou
+        id: alvo
+        run: python3 -I scripts/ci/warm_target.py prepare --target target --writer
+      - name: Parar se a compilacao guardada se perdeu
+        if: steps.guardado.outputs.cache-matched-key != '' && steps.alvo.outputs.warm != 'true'
+        run: |
+          echo "::error::A compilacao guardada foi descartada; do zero levaria horas."
+          df -h / ; exit 1
+      - name: Compilar os testes
+        id: compilar
+        timeout-minutes: 290
+        # Prioridade baixa: sem ela a compilacao pode deixar a maquina sem resposta, e o GitHub a derruba.
+        run: nice -n 19 ionice -c 3 cargo nextest run $PACOTES --cargo-profile ci --locked --no-run --build-jobs 1
+      # Numa compilacao do zero, tudo o que ficou pronto veio desta mesma versao do codigo.
+      - name: Fechar o estado da compilacao
+        if: always() && (steps.compilar.outcome == 'success' || steps.alvo.outputs.warm == 'false')
+        run: python3 -I scripts/ci/warm_target.py seal --target target
+      - name: Guardar o que foi compilado
+        # Rodada cancelada nao guarda: o pedaco salvo tomaria o lugar da compilacao completa.
+        if: ${{ !cancelled() && steps.compilar.outcome != 'skipped' }}
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            target
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            ~/.cargo/git/db
+          key: testes-${{ runner.os }}-${{ github.run_id }}-${{ github.run_attempt }}
+      - name: Rodar os testes
+        if: inputs.testes != 'toda a interface'
+        run: >-
+          cargo nextest run $PACOTES --cargo-profile ci --locked --build-jobs 1 --profile ci --no-fail-fast
+          -E 'default() & test(/creative|yby|auto_tool|transform_face|blend_arrow|smart_extrude|drag_extrude|drag_fillet|dialogs_move|prefs::|actions::/)'
+
+  # A interface inteira, dividida em quatro maquinas que aproveitam o que o trabalho acima compilou.
+  interface:
+    name: Interface inteira (${{ matrix.parte }} de 4)
+    needs: testes
+    if: inputs.tarefa != 'programa' && inputs.testes == 'toda a interface'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 150
+    strategy:
+      fail-fast: false
+      matrix:
+        parte: [1, 2, 3, 4]
+    env:
+      CARGO_PROFILE_CI_DEBUG: "false"
+      RUST_MIN_STACK: "8388608"
+      SOLIDCRAFT_GPU: software
+      SOLIDCRAFT_REQUIRE_GPU: "1"
+      VIEWPORT_TEST_GPU: software
+      VIEWPORT_TEST_REQUIRE_GPU: "1"
+      PACOTES: -p solidcraft-ui-egui -p solidcraft-ui-kit --lib
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Abrir espaco
+        run: sudo rm -rf /usr/local/lib/android /usr/share/dotnet
+      - name: Instalar o video por software
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends mesa-vulkan-drivers libvulkan1
+      - uses: taiki-e/install-action@4fead11d320dd82fe0017341561c0da863a5896b # v2.91.7
+        with:
+          tool: cargo-nextest
+      - name: Trazer os testes compilados
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            target
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            ~/.cargo/git/db
+          key: testes-${{ runner.os }}-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: testes-${{ runner.os }}-${{ github.run_id }}-
+          fail-on-cache-miss: true
+      - name: Marcar o que mudou
+        run: python3 -I scripts/ci/warm_target.py prepare --target target
+      - name: Rodar os testes
+        run: >-
+          cargo nextest run $PACOTES --cargo-profile ci --locked --build-jobs 1 --profile ci --no-fail-fast
+          --partition hash:${{ matrix.parte }}/4 -E 'default()'
+
+  programa:
+    name: Programa (Windows)
+    if: inputs.tarefa != 'testes'
+    runs-on: windows-2025
+    timeout-minutes: 350
+    env:
+      CARGO_PROFILE_PROFILING_DEBUG: "false"
+      CARGO_PROFILE_PROFILING_INCREMENTAL: "false"
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Trazer o que ja foi compilado
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            target
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            ~/.cargo/git/db
+          key: programa-${{ runner.os }}-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: programa-${{ runner.os }}-
+      - name: Marcar o que mudou
+        id: alvo
+        run: python -I scripts/ci/warm_target.py prepare --target target --writer
+      - name: Compilar o programa
+        id: compilar
+        timeout-minutes: 300
+        run: >-
+          cargo build --locked --profile profiling -p solidcraft -j 1 --no-default-features
+          --features raytrace-cpu,bundled-render-library,profile,mesh-convert,cadir,solidcore
+      - name: Fechar o estado da compilacao
+        if: always() && (steps.compilar.outcome == 'success' || steps.alvo.outputs.warm == 'false')
+        run: python -I scripts/ci/warm_target.py seal --target target
+      # Antes de guardar a cache: se o tempo acabar, o programa ja esta salvo.
+      - name: Entregar o programa
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: YBY-CAD-windows
+          path: target/profiling/solidcraft.exe
+          if-no-files-found: error
+          retention-days: 1
+      - name: Guardar o que foi compilado
+        # Rodada cancelada nao guarda: o pedaco salvo tomaria o lugar da compilacao completa.
+        if: ${{ !cancelled() && steps.compilar.outcome != 'skipped' }}
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            target
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            ~/.cargo/git/db
+          key: programa-${{ runner.os }}-${{ github.run_id }}-${{ github.run_attempt }}

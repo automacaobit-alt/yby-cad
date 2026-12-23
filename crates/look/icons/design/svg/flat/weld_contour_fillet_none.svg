@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <title>Weld contour fillet none</title>
+  <path d="M10 10L20 10L20 54L10 54ZM24 44L54 44L54 54L24 54Z" fill="currentColor"/>
+  <path d="M32 16L46 30M46 16L32 30" fill="none" stroke="currentColor" stroke-width="4" stroke-linejoin="round" stroke-linecap="round"/>
+</svg>

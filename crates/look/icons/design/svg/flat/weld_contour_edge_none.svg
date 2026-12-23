@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <title>Weld contour edge none</title>
+  <path d="M20 30L29 30L29 55L20 55ZM35 30L44 30L44 55L35 55Z" fill="currentColor"/>
+  <path d="M25 8L39 22M39 8L25 22" fill="none" stroke="currentColor" stroke-width="4" stroke-linejoin="round" stroke-linecap="round"/>
+</svg>

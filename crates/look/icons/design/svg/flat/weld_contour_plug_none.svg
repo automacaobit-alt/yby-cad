@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <title>Weld contour plug none</title>
+  <path d="M8 34L20 34L20 52L8 52ZM56 34L44 34L44 52L56 52Z" fill="currentColor"/>
+  <path d="M25 12L39 26M39 12L25 26" fill="none" stroke="currentColor" stroke-width="4" stroke-linejoin="round" stroke-linecap="round"/>
+</svg>

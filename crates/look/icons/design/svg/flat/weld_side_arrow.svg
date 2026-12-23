@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <title>Weld side arrow</title>
+  <path d="M10 24L54 24" fill="none" stroke="currentColor" stroke-width="4" stroke-linejoin="round" stroke-linecap="round"/>
+  <path d="M22 30L42 30L32 48Z" fill="currentColor"/>
+</svg>

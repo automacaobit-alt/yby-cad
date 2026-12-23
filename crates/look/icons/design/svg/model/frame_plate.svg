@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <title>Frame plate</title>
+  <path d="M26.8 13L61.44 33L37.2 47L2.56 27Z" fill="#b9ddf8" stroke="#34465b" stroke-width="2.55" stroke-linejoin="round" stroke-linecap="round"/>
+  <path d="M2.56 27L37.2 47L37.2 53L2.56 33Z" fill="#328bd3" stroke="#34465b" stroke-width="2.55" stroke-linejoin="round" stroke-linecap="round"/>
+  <path d="M61.44 33L37.2 47L37.2 53L61.44 39Z" fill="#236ead" stroke="#34465b" stroke-width="2.55" stroke-linejoin="round" stroke-linecap="round"/>
+  <circle cx="27.67" cy="19.5" r="2.8" fill="#34465b"/>
+  <circle cx="13.81" cy="27.5" r="2.8" fill="#34465b"/>
+  <circle cx="50.19" cy="32.5" r="2.8" fill="#34465b"/>
+  <circle cx="36.33" cy="40.5" r="2.8" fill="#34465b"/>
+</svg>

@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <title>Drag subassembly</title>
+  <path d="M10 10L28 10L28 28L10 28Z" fill="none" stroke="currentColor" stroke-width="4" stroke-linejoin="round" stroke-linecap="round"/>
+  <path d="M33 10L51 10L51 28L33 28ZM10 33L28 33L28 51L10 51Z" fill="currentColor"/>
+  <path d="M36 34L56 46L47 48L43 57Z" fill="currentColor"/>
+</svg>

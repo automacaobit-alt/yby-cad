@@ -1,0 +1,1 @@
+| docs/book/scripts/equation-helix.json | SolidCraft contributors | original parametric recipe for a three-turn helix drawn from x(t), y(t) and z(t), authored for the equation-curves guide | MIT OR Apache-2.0 |

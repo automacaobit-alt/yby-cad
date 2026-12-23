@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <title>Panel dock right</title>
+  <path d="M10 12L54 12L54 52L10 52Z" fill="none" stroke="currentColor" stroke-width="4" stroke-linejoin="round" stroke-linecap="round"/>
+  <path d="M37 17L49 17L49 47L37 47Z" fill="currentColor"/>
+</svg>
