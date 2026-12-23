@@ -82,7 +82,7 @@ jobs:
         id: compilar
         timeout-minutes: 290
         # Prioridade baixa: sem ela a compilacao pode deixar a maquina sem resposta, e o GitHub a derruba.
-        run: nice -n 19 ionice -c 3 cargo nextest run $PACOTES --cargo-profile ci --locked --no-run --build-jobs 1
+        run: nice -n 19 ionice -c 3 cargo nextest run $PACOTES --cargo-profile ci --locked --no-run --build-jobs 3
       # Numa compilacao do zero, tudo o que ficou pronto veio desta mesma versao do codigo.
       - name: Fechar o estado da compilacao
         if: always() && (steps.compilar.outcome == 'success' || steps.alvo.outputs.warm == 'false')
@@ -182,7 +182,7 @@ jobs:
         id: compilar
         timeout-minutes: 300
         run: >-
-          cargo build --locked --profile profiling -p solidcraft -j 1 --no-default-features
+          cargo build --locked --profile profiling -p solidcraft -j 3 --no-default-features
           --features raytrace-cpu,bundled-render-library,profile,mesh-convert,cadir,solidcore
       - name: Fechar o estado da compilacao
         if: always() && (steps.compilar.outcome == 'success' || steps.alvo.outputs.warm == 'false')
