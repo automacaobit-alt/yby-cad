@@ -1564,7 +1564,7 @@ pub(crate) fn tick_playback(app: &mut SolveApp, ctx: &egui::Context) {
         }
         playback.waiting = false;
         playback.revision = app.session.revision;
-        playback.next_at = now + PLAYBACK_STEP_SECONDS;
+        playback.next_at = now + if crate::step_guide::is_open(app) { crate::step_guide::READING_SECONDS } else { PLAYBACK_STEP_SECONDS };
     } else if app.session.revision != playback.revision || position != playback.position || app.deferred.is_some() {
         return;
     }

@@ -12,8 +12,8 @@ use crate::schema::view_navigation::{
     LayoutMode, LayoutParams, LayoutResult, NavigateParams, NavigateResult, NavigationBarParams, NavigationBarResult, NavigationTool,
     NavigatorParams, NormalToParams, PerspectiveParams, PerspectiveResult, PresetQuality, RenderBrowser, RenderFocus, RenderLive,
     RenderPanelVisibilityParams, RenderPanelVisibilityResult, RenderSelect, RenderStageParams, RenderStageResult, RibbonTabsOnly,
-    RibbonTabsOnlyParams, StandardViewParams, TabStep, TabStepParams, TimelinePanelParams, TimelinePanelResult, ToolParams, ToolResult,
-    ToolbarResetAll, ToolbarResetAllParams, VisualStyle, VisualStyleParams, VisualStyleResult, ZoomTool,
+    RibbonTabsOnlyParams, StandardViewParams, StepGuideParams, StepGuideResult, TabStep, TabStepParams, TimelinePanelParams, TimelinePanelResult,
+    ToolParams, ToolResult, ToolbarResetAll, ToolbarResetAllParams, VisualStyle, VisualStyleParams, VisualStyleResult, ZoomTool,
 };
 use crate::schema::{TypedContract, output_schema_for};
 use crate::{Result, Sel, Session};
@@ -32,6 +32,7 @@ const STANDARD_VIEW_CONTRACT: TypedContract<StandardViewParams> = TypedContract:
 const NORMAL_TO_CONTRACT: TypedContract<NormalToParams> = TypedContract::new();
 const RIBBON_TABS_ONLY_CONTRACT: TypedContract<RibbonTabsOnlyParams> = TypedContract::new();
 const TOOLBAR_RESET_ALL_CONTRACT: TypedContract<ToolbarResetAllParams> = TypedContract::new();
+const STEP_GUIDE_CONTRACT: TypedContract<StepGuideParams> = TypedContract::new();
 const BROWSER_TREE_CONTRACT: TypedContract<BrowserTreeParams> = TypedContract::new();
 const TIMELINE_PANEL_CONTRACT: TypedContract<TimelinePanelParams> = TypedContract::new();
 const LAYOUT_CONTRACT: TypedContract<LayoutParams> = TypedContract::new();
@@ -85,6 +86,10 @@ CommandSpec::new("view.timeline", "History Timeline", crate::checked!("view.time
     .icon("list").noundo().doc_only()
     .contract(&TIMELINE_PANEL_CONTRACT).output(output_schema_for::<TimelinePanelResult>)
     .params("visible?: bool (omitted: toggle) → visible?; show or hide the History timeline bar with the design's features (window setting)"),
+CommandSpec::new("view.step_guide", "Step-by-Step Guide", crate::checked!("view.step_guide", step_guide))
+    .icon("help").noundo().doc_only()
+    .contract(&STEP_GUIDE_CONTRACT).output(output_schema_for::<StepGuideResult>)
+    .params("visible?: bool (omitted: toggle) → visible?; show or hide the guide that walks through how the open design was made, step by step (window setting)"),
 CommandSpec::new("view.fit", "Fit", crate::checked!("view.fit", fit))
     // F6 also fits: the window handles it itself (`keymap::RESERVED`), so End is the key that can change.
     .icon("fit").key("End").noundo().doc_only().any_part()
@@ -514,6 +519,19 @@ fn timeline_panel(_s: &mut Session, p: &Value) -> Result<Value> {
     };
     let request: TimelinePanelParams = serde_json::from_value(p).map_err(|e| bad(cmd, e.to_string()))?;
     serde_json::to_value(TimelinePanelResult { visible: request.visible, param_warnings: Vec::new() }).map_err(|e| bad(cmd, e.to_string()))
+}
+
+/// `view.step_guide`: the guide is a window over the model, so the engine only checks the request
+/// and echoes it. The window opens or closes the guide; the design is not changed.
+fn step_guide(_s: &mut Session, p: &Value) -> Result<Value> {
+    let cmd = "view.step_guide";
+    let p = match p {
+        Value::Null => json!({}),
+        Value::Object(_) => p.clone(),
+        _ => return Err(bad(cmd, "parameters must be an object")),
+    };
+    let request: StepGuideParams = serde_json::from_value(p).map_err(|e| bad(cmd, e.to_string()))?;
+    serde_json::to_value(StepGuideResult { visible: request.visible, param_warnings: Vec::new() }).map_err(|e| bad(cmd, e.to_string()))
 }
 
 fn ribbon_tabs_only(_s: &mut Session, p: &Value) -> Result<Value> {
@@ -981,6 +999,7 @@ mod tests {
         assert_eq!(s.execute("view.browser", &Value::Null).unwrap(), json!({}));
         for visible in [false, true] {
             assert_eq!(s.execute("view.browser", &json!({"visible":visible})).unwrap(), json!({"visible":visible}));
+            assert_eq!(s.execute("view.step_guide", &json!({"visible":visible})).unwrap(), json!({"visible":visible}));
         }
         for params in [
             json!({"visible":0}),
@@ -992,6 +1011,7 @@ mod tests {
             json!([]),
         ] {
             assert!(s.execute("view.browser", &params).is_err(), "{params}");
+            assert!(s.execute("view.step_guide", &params).is_err(), "{params}");
         }
         assert_eq!(s.doc.to_json(), before);
         assert!(s.undo.is_empty());

@@ -375,6 +375,7 @@ pub const SECTIONS: &[Section] = &[
             "view.navigation_bar",
             "view.browser",
             "view.timeline",
+            "view.step_guide",
             "view.ribbon_tabs_only",
         ],
     },

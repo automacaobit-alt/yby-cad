@@ -436,6 +436,7 @@ pub const DOCUMENTED: &[&str] = &[
     "view.ribbon_tabs_only",
     "view.save",
     "view.spin",
+    "view.step_guide",
     "view.timeline",
     "view.tool",
     "view.visual_style",

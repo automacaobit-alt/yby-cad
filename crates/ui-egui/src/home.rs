@@ -37,13 +37,21 @@ fn placed_bodies(s: &Session) -> usize {
     let root = if placements.iter().any(|(c, _, _)| *c == 0) { 0 } else { per_component.get(&0).copied().unwrap_or(0) };
     root + placements.iter().map(|(c, _, _)| per_component.get(c).copied().unwrap_or(0)).sum::<usize>()
 }
-const SAMPLE_PICTURES: [&[u8]; 6] = [
+const SAMPLE_PICTURES: [&[u8]; 14] = [
     include_bytes!(concat!(env!("OUT_DIR"), "/package-inputs/assets/samples/exports/0.png")),
     include_bytes!(concat!(env!("OUT_DIR"), "/package-inputs/assets/samples/exports/1.png")),
     include_bytes!(concat!(env!("OUT_DIR"), "/package-inputs/assets/samples/exports/2.png")),
     include_bytes!(concat!(env!("OUT_DIR"), "/package-inputs/assets/samples/exports/3.png")),
     include_bytes!(concat!(env!("OUT_DIR"), "/package-inputs/assets/samples/exports/4.png")),
     include_bytes!(concat!(env!("OUT_DIR"), "/package-inputs/assets/samples/exports/5.png")),
+    include_bytes!(concat!(env!("OUT_DIR"), "/package-inputs/assets/samples/exports/6.png")),
+    include_bytes!(concat!(env!("OUT_DIR"), "/package-inputs/assets/samples/exports/7.png")),
+    include_bytes!(concat!(env!("OUT_DIR"), "/package-inputs/assets/samples/exports/8.png")),
+    include_bytes!(concat!(env!("OUT_DIR"), "/package-inputs/assets/samples/exports/9.png")),
+    include_bytes!(concat!(env!("OUT_DIR"), "/package-inputs/assets/samples/exports/10.png")),
+    include_bytes!(concat!(env!("OUT_DIR"), "/package-inputs/assets/samples/exports/11.png")),
+    include_bytes!(concat!(env!("OUT_DIR"), "/package-inputs/assets/samples/exports/12.png")),
+    include_bytes!(concat!(env!("OUT_DIR"), "/package-inputs/assets/samples/exports/13.png")),
 ];
 
 /// What a background job makes: a key ("sample:N" or a path), the picture, and for samples the
@@ -128,6 +136,11 @@ impl HomeState {
     /// a spinner that would otherwise turn forever.
     fn thumb_failed(&self, key: &str) -> bool {
         self.failed.contains(key)
+    }
+
+    #[cfg(test)]
+    pub(crate) fn keep_sample(&mut self, index: usize, built: Session) {
+        self.samples.insert(index, built);
     }
 
     pub fn ready_samples(&self) -> usize {
@@ -711,8 +724,11 @@ pub fn open_sample(app: &mut SolveApp, i: usize) {
         Some(s) => {
             let mut copy = s.scratch();
             copy.mark_saved();
-            crate::documents::adopt(app, copy);
+            let taken = crate::documents::adopt(app, copy);
             app.home.open = false;
+            if taken && solidcraft_engine::sample::samples().get(i).is_some_and(|sample| sample.guided) {
+                crate::step_guide::set_open(app, Some(true));
+            }
         }
         None if i < solidcraft_engine::sample::samples().len() => {
             app.home.open = true;
@@ -1061,9 +1077,12 @@ fn start_body(app: &SolveApp) -> start_page::Start<'_, FileAction> {
     })
     .collect();
     let recent = app.home.recent.iter().enumerate().map(|(index, path)| recent_entry(app, index, path)).collect();
-    let samples = solidcraft_engine::sample::samples()
+    // The model parts, which open with their guide, come first.
+    let (mut order, plain): (Vec<_>, Vec<_>) = solidcraft_engine::sample::samples().into_iter().enumerate().partition(|(_, sample)| sample.guided);
+    order.extend(plain);
+    let samples = order
         .iter()
-        .enumerate()
+        .map(|(index, sample)| (*index, sample))
         .map(|(index, sample)| start_page::Sample {
             title: app.tr_label(sample.name).into(),
             description: (if app.home.wanted == Some(index) { tr!(app, "home.opening") } else { app.tr_label(sample.about) }).into(),

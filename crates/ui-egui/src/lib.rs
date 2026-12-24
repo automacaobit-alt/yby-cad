@@ -518,6 +518,7 @@ pub(crate) mod verify_job;
 pub use solidcraft_ui_kit::start_page;
 pub mod starting;
 mod status_bar;
+pub mod step_guide;
 pub(crate) mod surface_types_view;
 #[cfg(test)]
 mod sweep_dialog_tests;
@@ -1242,6 +1243,8 @@ pub struct SolveApp {
     /// that starts nothing (refused with a parameter or status error) puts it back (#10540).
     pub(crate) command_tab_before_start: Option<String>,
     pub(crate) timeline_playback: Option<timeline::Playback>,
+    /// The step-by-step guide beside the model.
+    pub step_guide: step_guide::Guide,
     /// A delete's check of what it takes with it or breaks, computing off the window thread
     /// ([`deferred::DeleteCheck`], #2678).
     pub delete_check: Option<deferred::DeleteCheck>,
@@ -1766,6 +1769,7 @@ impl SolveApp {
             start_after_roll: None,
             command_tab_before_start: None,
             timeline_playback: None,
+            step_guide: step_guide::Guide::default(),
             delete_check: None,
             apply_off_thread: None,
             read_answers: None,
@@ -2941,6 +2945,7 @@ impl SolveApp {
                         browser::close_shared_panel(self, "browser");
                     }
                 }
+                "view.step_guide" => step_guide::set_open(self, v.get("visible").and_then(Value::as_bool)),
                 "view.review" => review_pins::set_open(self, v.get("visible").and_then(Value::as_bool)),
                 "view.next_tab" | "view.previous_tab" => {
                     let from_assistant = self.agent_chat.following_document || agent_chat::dispatching_turn(self).is_some();
@@ -3933,6 +3938,7 @@ impl SolveApp {
                 | "view.timeline"
                 | "view.parts_library"
                 | "view.review"
+                | "view.step_guide"
                 | "view.next_tab"
                 | "view.previous_tab"
                 | "tab.view.open"
@@ -7001,6 +7007,7 @@ impl SolveApp {
         plugin_menu::show(self, ui.ctx());
         stand_up::show(self, ui.ctx());
         prefs_notice::show(self, ui.ctx());
+        step_guide::show(self, ui.ctx());
         file_load::show_refusal(self, ui.ctx());
         context_menu::show(self, ui.ctx());
         mouse_gesture::show(self, ui.ctx());

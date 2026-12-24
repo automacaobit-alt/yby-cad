@@ -8,7 +8,7 @@ on:
       tarefa:
         description: O que fazer
         type: choice
-        options: [testes, programa, os dois, arquivos, instalador, navegador]
+        options: [testes, programa, os dois, arquivos, instalador, navegador, fotos]
         default: testes
       testes:
         description: Quais testes rodar
@@ -33,7 +33,7 @@ env:
 jobs:
   testes:
     name: Testes (Linux)
-    if: inputs.tarefa == 'testes' || inputs.tarefa == 'os dois'
+    if: inputs.tarefa == 'testes' || inputs.tarefa == 'os dois' || inputs.tarefa == 'fotos'
     runs-on: ubuntu-24.04
     timeout-minutes: 350
     env:
@@ -102,11 +102,25 @@ jobs:
             ~/.cargo/registry/cache
             ~/.cargo/git/db
           key: testes-${{ runner.os }}-${{ github.run_id }}-${{ github.run_attempt }}
+      # Depois de mudar uma peca modelo: as fotos da pagina Inicio saem do proprio programa.
+      - name: Fazer as fotos das pecas
+        if: inputs.tarefa == 'fotos'
+        run: >-
+          cargo nextest run -p solidcraft-ui-egui -p solidcraft-ui-kit --lib --cargo-profile ci --locked --build-jobs 1
+          --run-ignored only -E 'test(=home::tests::regenerate_sample_thumbnails)'
+      - name: Entregar as fotos
+        if: inputs.tarefa == 'fotos'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: YBY-CAD-fotos
+          path: assets/samples/exports
+          if-no-files-found: error
+          retention-days: 1
       - name: Rodar os testes
         if: inputs.testes != 'toda a interface'
         run: >-
           cargo nextest run $PACOTES --cargo-profile ci --locked --build-jobs 1 --profile ci --no-fail-fast
-          -E 'default() & test(/creative|yby|auto_tool|transform_face|blend_arrow|smart_extrude|drag_extrude|drag_fillet|dialogs_move|prefs::|actions::/)'
+          -E 'default() & test(/creative|yby|auto_tool|transform_face|blend_arrow|smart_extrude|drag_extrude|drag_fillet|step_guide|home::|timeline::|i18n|dialogs_move|prefs::|actions::/)'
 
   # Leitura e escrita de arquivos: os pacotes que gravam STEP, STL, OBJ, 3MF, GLB, IGES e os projetos.
   arquivos:

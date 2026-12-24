@@ -1,0 +1,22 @@
+{"commands": [
+  {"command": "parameters.change", "params": {"name": "base", "expression": "80 mm", "comment": "comprimento da base"}},
+  {"command": "parameters.change", "params": {"name": "altura", "expression": "70 mm", "comment": "altura total"}},
+  {"command": "parameters.change", "params": {"name": "largura", "expression": "70 mm", "comment": "largura do suporte"}},
+  {"command": "parameters.change", "params": {"name": "parede", "expression": "5 mm", "comment": "espessura da parede"}},
+  {"command": "parameters.change", "params": {"name": "aba", "expression": "15 mm", "comment": "altura da aba que segura o celular"}},
+  {"command": "sketch.create", "params": {"plane": {"origin": [0, 0, 0], "x_dir": [1, 0, 0], "y_dir": [0, 0, 1]}, "name": "Perfil lateral"}},
+  {"command": "sketch.line", "params": {"points": [["0", "0"], ["base", "0"], ["base", "aba"], ["base - parede", "aba"], ["base - parede", "parede"], ["base - 3.5*parede", "parede"], ["base*0.4", "altura"], ["base*0.4 - 1.5*parede", "altura"]], "closed": true}},
+  {"command": "sketch.finish", "params": {}},
+  {"command": "solid.extrude", "params": {"distance": "largura", "direction": "symmetric", "name": "Corpo do suporte", "body_name": "Suporte"}},
+  {"command": "sketch.create", "params": {"plane": {"origin": [0, 0, 0], "x_dir": [1, 0, 0], "y_dir": [0, 0, 1]}, "name": "Vão do meio"}},
+  {"command": "sketch.line", "params": {"points": [["1.5*parede", "parede"], ["base - 5*parede", "parede"], ["base*0.4 - parede*0.65", "altura - 3.2*parede"]], "closed": true}},
+  {"command": "sketch.finish", "params": {}},
+  {"command": "solid.extrude", "params": {"distance": "largura + 2 mm", "direction": "symmetric", "operation": "cut", "name": "Abrir o vão"}},
+  {"command": "sketch.create", "params": {"plane": {"origin": [0, 0, 0], "x_dir": [0, 1, 0], "y_dir": [0, 0, 1]}, "name": "Recorte da aba", "offset": "base + 1 mm"}},
+  {"command": "sketch.line", "params": {"points": [["-largura*0.22", "aba + 1 mm"], ["-largura*0.17", "aba*0.55"], ["largura*0.17", "aba*0.55"], ["largura*0.22", "aba + 1 mm"]], "closed": true}},
+  {"command": "sketch.finish", "params": {}},
+  {"command": "solid.extrude", "params": {"distance": "parede + 2 mm", "direction": "negative", "operation": "cut", "name": "Recortar a aba"}},
+  {"command": "solid.fillet", "params": {"edges": [[32, 0, 70], [24.5, 0, 70]], "radius": "3 mm", "name": "Arredondar o topo"}},
+  {"command": "solid.fillet", "params": {"edges": [[62.5, 0, 5], [75, 0, 5], [80, 0, 0]], "radius": "3 mm", "name": "Arredondar a base"}},
+  {"command": "solid.fillet", "params": {"edges": [[77.5, 35, 15], [77.5, -35, 15]], "radius": "3 mm", "name": "Cantos da aba"}}
+]}

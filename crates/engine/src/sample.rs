@@ -37,17 +37,59 @@ pub struct Sample {
     pub name: &'static str,
     pub about: &'static str,
     pub script: fn() -> Value,
+    /// A model part: it opens with the step-by-step guide to how it was made.
+    pub guided: bool,
+}
+
+/// A model part's commands, kept as a script file in `sample_models/`.
+macro_rules! model {
+    ($file:literal) => {
+        || serde_json::from_str(include_str!(concat!("sample_models/", $file))).unwrap_or_default()
+    };
 }
 
 /// The built-in samples (the start page lists them), each built through commands.
 pub fn samples() -> Vec<Sample> {
     vec![
-        Sample { name: "Sample Plate", about: "Parametric plate with fillets, holes and a bored boss", script },
-        Sample { name: "Sheet Metal Bracket", about: "Base flange with edge flanges and a hem on a 2 mm rule", script: bracket },
-        Sample { name: "Hinge Assembly", about: "Two components and a revolute joint, driven to 60°", script: hinge },
-        Sample { name: "Plastic Enclosure", about: "Shelled box with a lip, screw bosses, a rest and a snap fit", script: enclosure },
-        Sample { name: "Bolted Flange", about: "Hub and flange with a circular pattern driven by a parameter", script: flange },
-        Sample { name: "Vent Plate", about: "Slots in a rectangular pattern: rows, columns and pitch are parameters", script: vents },
+        Sample { name: "Sample Plate", about: "Parametric plate with fillets, holes and a bored boss", script, guided: false },
+        Sample { name: "Sheet Metal Bracket", about: "Base flange with edge flanges and a hem on a 2 mm rule", script: bracket, guided: false },
+        Sample { name: "Hinge Assembly", about: "Two components and a revolute joint, driven to 60°", script: hinge, guided: false },
+        Sample { name: "Plastic Enclosure", about: "Shelled box with a lip, screw bosses, a rest and a snap fit", script: enclosure, guided: false },
+        Sample { name: "Bolted Flange", about: "Hub and flange with a circular pattern driven by a parameter", script: flange, guided: false },
+        Sample { name: "Vent Plate", about: "Slots in a rectangular pattern: rows, columns and pitch are parameters", script: vents, guided: false },
+        Sample {
+            name: "Phone Stand",
+            about: "Side profile pulled to a width, with an opening and a lip that holds the phone",
+            script: model!("suporte_de_celular.json"),
+            guided: true,
+        },
+        Sample {
+            name: "Panel Connector",
+            about: "Small body with a round hole and a slot, driven by its measures",
+            script: model!("conector_de_painel.json"),
+            guided: true,
+        },
+        Sample {
+            name: "Decorative Gear",
+            about: "One tooth repeated round a disc: the number of teeth is a parameter",
+            script: model!("engrenagem_decorativa.json"),
+            guided: true,
+        },
+        Sample { name: "Leaf Hinge", about: "Two leaves turning on a pin, with a revolute joint", script: model!("dobradica.json"), guided: true },
+        Sample {
+            name: "Adjustable Stand",
+            about: "Slotted arm on a base, held by a knob, with a revolute joint",
+            script: model!("suporte_ajustavel.json"),
+            guided: true,
+        },
+        Sample { name: "Latch", about: "Lever that turns on a pin and closes onto its base", script: model!("trava_de_encaixe.json"), guided: true },
+        Sample {
+            name: "Ergonomic Mouse",
+            about: "Curved body with rounded edges, a wheel and a groove between the buttons",
+            script: model!("mouse_ergonomico.json"),
+            guided: true,
+        },
+        Sample { name: "Mouse Shell", about: "Hollow shell opened with a honeycomb of cells", script: model!("carcaca_de_mouse.json"), guided: true },
     ]
 }
 

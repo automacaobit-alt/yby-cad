@@ -320,6 +320,29 @@ pub struct BrowserTreeResult {
     pub param_warnings: Vec<String>,
 }
 
+/// `view.step_guide`: show or hide the guide that walks through how the open design was made. A
+/// window setting: not saved with the design, not an undo step, and it never opens a dialog.
+#[derive(Debug, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct StepGuideParams {
+    /// True shows the guide, false hides it; omitted toggles it.
+    #[serde(default, deserialize_with = "present", skip_serializing_if = "Option::is_none")]
+    #[schemars(with = "bool")]
+    pub visible: Option<bool>,
+}
+
+/// What `view.step_guide` returns: the request echoed. The window applies it to the guide and the
+/// design is not changed.
+#[derive(Debug, Serialize, JsonSchema)]
+pub struct StepGuideResult {
+    /// The requested state; absent when the call asked to toggle it.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub visible: Option<bool>,
+    /// In the warn parameter-check mode: what the call's parameters got wrong.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub param_warnings: Vec<String>,
+}
+
 /// `view.timeline`: show or hide the History timeline bar with the design's features. A window
 /// setting the app keeps: not saved with the design, not an undo step, and it never opens a dialog.
 #[derive(Debug, Deserialize, JsonSchema)]
