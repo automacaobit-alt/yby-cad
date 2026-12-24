@@ -1,7 +1,20 @@
 {
+  "ar": {
+    "Edge midpoint": "منتصف الحافة",
+    "SIMULATE WITH GRAVITY": "محاكاة مع الجاذبية",
+    "Simulate": "محاكاة",
+    "cmd.motion_simulate_study": "محاكاة مع الجاذبية",
+    "help.motion.simulate_study": "يترك التجميع يتحرك تحت تأثير الجاذبية ويحفظ الحركة كدراسة حركة تُفتح وهي قيد التشغيل. استخدمه لمشاهدة آلية تسقط وتتأرجح وتتوقف عند حدود وصلاتها.",
+    "joint.made_components": "أصبحت {bodies} الآن مكوّنات مستقلة، لكي تتمكن الوصلة من ربطها.",
+    "ui.simulate_gravity": "اتجاه الجاذبية",
+    "ui.simulate_hint": "تبدأ الأجزاء من مواضعها الحالية. يدير المحرك وصلته أو يزلقها بسرعة ثابتة. تصبح الحركة دراسة حركة تُفتح وهي قيد التشغيل.",
+    "ui.simulate_motor": "المحرك على",
+    "ui.simulate_no_motor": "بدون محرك"
+  },
   "en": {
     "Edge midpoint": "Edge midpoint",
     "SIMULATE WITH GRAVITY": "SIMULATE WITH GRAVITY",
+    "Simulate": "Simulate",
     "cmd.motion_simulate_study": "Simulate with Gravity",
     "help.motion.simulate_study": "Lets the assembly go under gravity and keeps the motion as a motion study, which opens playing. Use it to watch a mechanism fall, swing and stop at its joints' limits.",
     "joint.made_components": "{bodies} are components of their own now, so a joint can hold them.",
@@ -10,9 +23,22 @@
     "ui.simulate_motor": "Motor on",
     "ui.simulate_no_motor": "No motor"
   },
+  "he": {
+    "Edge midpoint": "אמצע הקצה",
+    "SIMULATE WITH GRAVITY": "סימולציה עם כוח כבידה",
+    "Simulate": "סימולציה",
+    "cmd.motion_simulate_study": "סימולציה עם כוח כבידה",
+    "help.motion.simulate_study": "מניח למכלול לנוע תחת כוח הכבידה ושומר את התנועה כחקר תנועה, שנפתח ומתנגן. השתמשו בו כדי לצפות במנגנון נופל, מתנדנד ונעצר בגבולות המפרקים שלו.",
+    "joint.made_components": "{bodies} הם כעת רכיבים נפרדים, כדי שמפרק יוכל לחבר אותם.",
+    "ui.simulate_gravity": "כיוון הכבידה",
+    "ui.simulate_hint": "החלקים מתחילים מהמקום שבו הם נמצאים. מנוע מסובב או מחליק את המפרק שלו במהירות קבועה. התנועה הופכת לחקר תנועה, שנפתח ומתנגן.",
+    "ui.simulate_motor": "מנוע על",
+    "ui.simulate_no_motor": "ללא מנוע"
+  },
   "ja": {
     "Edge midpoint": "エッジの中点",
     "SIMULATE WITH GRAVITY": "重力でシミュレーション",
+    "Simulate": "シミュレート",
     "cmd.motion_simulate_study": "重力でシミュレーション",
     "help.motion.simulate_study": "アセンブリを重力で動かし、その動きをモーションスタディとして保存し、再生しながら開きます。機構が落ちる、揺れる、ジョイントの限界で止まる様子を見るときに使います。",
     "joint.made_components": "ジョイントで接続できるように、{bodies} をそれぞれコンポーネントにしました。",
@@ -24,6 +50,7 @@
   "pt-BR": {
     "Edge midpoint": "Meio da aresta",
     "SIMULATE WITH GRAVITY": "SIMULAR COM GRAVIDADE",
+    "Simulate": "Simular",
     "cmd.assemble.cancel": "Cancelar montagem",
     "cmd.assembly.drag_scope": "Alcance do arraste",
     "cmd.assembly_intended_contact_add": "Marcar contato como intencional",
@@ -134,9 +161,22 @@
     "ui.simulate_motor": "Motor em",
     "ui.simulate_no_motor": "Sem motor"
   },
+  "vi": {
+    "Edge midpoint": "Trung điểm cạnh",
+    "SIMULATE WITH GRAVITY": "MÔ PHỎNG VỚI TRỌNG LỰC",
+    "Simulate": "Mô phỏng",
+    "cmd.motion_simulate_study": "Mô phỏng với trọng lực",
+    "help.motion.simulate_study": "Thả cụm lắp ráp dưới tác dụng của trọng lực và lưu chuyển động thành một nghiên cứu chuyển động, được mở ra và phát ngay. Dùng để xem một cơ cấu rơi, lắc và dừng ở giới hạn của các khớp.",
+    "joint.made_components": "{bodies} giờ là các chi tiết riêng, để khớp có thể nối chúng.",
+    "ui.simulate_gravity": "Hướng trọng lực",
+    "ui.simulate_hint": "Các chi tiết bắt đầu từ vị trí hiện tại. Động cơ quay hoặc trượt khớp của nó với tốc độ không đổi. Chuyển động trở thành một nghiên cứu chuyển động, được mở ra và phát ngay.",
+    "ui.simulate_motor": "Động cơ tại",
+    "ui.simulate_no_motor": "Không có động cơ"
+  },
   "zh": {
     "Edge midpoint": "边中点",
     "SIMULATE WITH GRAVITY": "重力仿真",
+    "Simulate": "仿真",
     "cmd.motion_simulate_study": "重力仿真",
     "help.motion.simulate_study": "让装配体在重力下运动，并将运动保存为运动算例，打开时自动播放。用于观察机构下落、摆动以及在关节限位处停止。",
     "joint.made_components": "{bodies} 现在各自成为组件，可以用关节连接。",
