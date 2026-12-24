@@ -183,6 +183,14 @@ pub enum Mo {
         /// Display-only model/world cache for configuration and parameter keyframes.
         preview: Box<StudyPreview>,
     },
+    /// The assembly under gravity (`motion.simulate_study`): OK keeps the motion as a study and
+    /// plays it.
+    Simulate {
+        name: String,
+        seconds: f64,
+        /// Which way things fall, in [`GRAVITY`].
+        gravity: usize,
+    },
     Explode {
         name: String,
         scale: f64,
@@ -587,6 +595,7 @@ impl Mo {
             Mo::ContactSet { .. } => "CONTACT SET",
             Mo::MotionStudy { study: Some(_), .. } => "EDIT MOTION STUDY",
             Mo::MotionStudy { .. } => "MOTION STUDY",
+            Mo::Simulate { .. } => "SIMULATE WITH GRAVITY",
             Mo::Explode { .. } => "EXPLODED VIEW",
             Mo::Configurations { .. } => "CONFIGURATIONS",
         }
@@ -656,6 +665,10 @@ pub fn start(app: &SolveApp, id: &str) -> Option<(Kind, Vec<SelInput>)> {
                 SelInput::new("Against", BODIES, true),
             ],
         ),
+        "motion.simulate_study" => {
+            let up_y = app.cam.up == solidcraft_viewport::UpAxis::Y;
+            (Mo::Simulate { name: n("Motion Study", "motion.list"), seconds: 5.0, gravity: usize::from(up_y) }, vec![])
+        }
         "explode.create" => {
             (Mo::Explode { name: n("Exploded View", "explode.list"), scale: 1.0, preview: None, saved: None, shown: None, error: None }, vec![])
         }
@@ -666,6 +679,20 @@ pub fn start(app: &SolveApp, id: &str) -> Option<(Kind, Vec<SelInput>)> {
 }
 
 // ---- pure mappings (tested) ----
+
+/// The directions gravity can pull in: down first, for either up axis.
+const GRAVITY: [(&str, [f64; 3]); 6] = [
+    ("-Z", [0.0, 0.0, -1.0]),
+    ("-Y", [0.0, -1.0, 0.0]),
+    ("-X", [-1.0, 0.0, 0.0]),
+    ("+X", [1.0, 0.0, 0.0]),
+    ("+Y", [0.0, 1.0, 0.0]),
+    ("+Z", [0.0, 0.0, 1.0]),
+];
+/// Standard gravity, mm/s².
+const STANDARD_GRAVITY: f64 = 9806.65;
+/// The longest simulation the window asks for, s.
+const LONGEST: f64 = 60.0;
 
 /// Playback speeds offered (times `STEPS_PER_S`).
 const SPEEDS: [(f64, &str); 5] = [(0.25, "0.25×"), (0.5, "0.5×"), (1.0, "1×"), (2.0, "2×"), (4.0, "4×")];
@@ -978,6 +1005,7 @@ pub fn closed(app: &mut SolveApp, d: &mut Dialog, applied: bool) {
             }
             restore(app, saved);
         }
+        Mo::Simulate { .. } if applied => play_newest(app),
         // OK shows the new view itself (explode.show).
         Mo::Explode { saved, shown, .. } if !applied => {
             let displayed = saved.is_some();
@@ -987,6 +1015,21 @@ pub fn closed(app: &mut SolveApp, d: &mut Dialog, applied: bool) {
             }
         }
         _ => {}
+    }
+}
+
+/// Open the study just made, playing.
+fn play_newest(app: &mut SolveApp) {
+    let Some(id) = app.session.doc.assembly.studies.last().map(|m| m.id) else { return };
+    app.start("motion.study");
+    let Some(Kind::Motion(k)) = app.dialog.as_mut().map(|d| &mut d.kind) else { return };
+    match preset(&app.session, k, &json!({ "study": id })) {
+        Ok(()) => {
+            if let Mo::MotionStudy { playing, .. } = k {
+                *playing = true;
+            }
+        }
+        Err(e) => app.set_status(e, true),
     }
 }
 
@@ -1392,6 +1435,15 @@ pub fn rows(app: &mut SolveApp, host: &mut impl ToolBody, k: &mut Mo, inputs: &m
             }
         }
         Mo::MotionStudy { .. } => enter = motion_study_rows(app, host, k, inputs),
+        Mo::Simulate { name, seconds, gravity } => {
+            let ways = GRAVITY.map(|(label, _)| label);
+            host.show([
+                Field::text("simulate_name", "Name", name, ""),
+                Field::numeric("simulate_seconds", Numeric::Number("Duration", seconds, 0.1..=LONGEST, 0.1, "s")),
+                Field::choice("simulate_gravity", tr!("ui.simulate_gravity"), gravity, &ways),
+                Field::hint("simulate_hint", tr!("ui.simulate_hint")),
+            ]);
+        }
         Mo::Explode { name, scale, preview, saved, shown, error } => {
             host.show([
                 Field::text("explode_name", "Name", name, ""),
@@ -1731,6 +1783,11 @@ pub fn commands(app: &SolveApp, k: &Mo, inputs: &[SelInput]) -> Result<Vec<(Stri
         Mo::MotionStudy { name, study, steps, tracks, configs, params, .. } => {
             vec![("motion.study".into(), study_params(&app.session, name, study.as_deref(), steps, tracks, configs, params)?)]
         }
+        Mo::Simulate { name, seconds, gravity } => {
+            let way = GRAVITY.get(*gravity).map_or([0.0, 0.0, -1.0], |(_, way)| *way);
+            let gravity = way.map(|x| x * STANDARD_GRAVITY);
+            vec![("motion.simulate_study".into(), json!({"name": name, "duration": seconds, "fps": STEPS_PER_S, "gravity": gravity}))]
+        }
         Mo::Explode { name, scale, .. } => {
             vec![("explode.create".into(), json!({"name": name, "scale": scale})), ("explode.show".into(), json!({ "view": name }))]
         }
@@ -1866,6 +1923,39 @@ mod tests {
             }
         }
         assert_eq!(seen.len(), 11, "every step 0..=10 is shown: {seen:?}");
+    }
+
+    /// Simulate with Gravity keeps the motion as a study and plays it.
+    #[test]
+    fn a_simulation_with_gravity_opens_its_study_playing() {
+        let mut h = crate::scenario::Harness::new();
+        for (name, corner) in [("Frame", [-50, 10, 0]), ("Bar", [-5, -5, -100])] {
+            h.app.run("component.activate", json!({"component": "root"})).unwrap();
+            h.app.run("component.create", json!({"name": name, "grounded": name == "Frame"})).unwrap();
+            let size = if name == "Frame" { [200, 20, 20] } else { [10, 10, 100] };
+            h.app.run("solid.box", json!({"length": size[0], "width": size[1], "height": size[2], "corner": corner})).unwrap();
+        }
+        let side = |part: &str| json!({"occurrence": part, "point": [0, 0, 0], "z": [0, 1, 0]});
+        h.app.run("joint.create", json!({"type": "revolute", "name": "Hinge", "flip": true, "a": side("Frame"), "b": side("Bar")})).unwrap();
+        h.app.start("motion.simulate_study");
+        h.frames(3);
+        let Some(Kind::Motion(Mo::Simulate { seconds, gravity, .. })) = h.app.dialog.as_mut().map(|d| &mut d.kind) else {
+            panic!("no simulation window: {:?}", h.app.status);
+        };
+        // Sideways, the hanging bar swings from where it is.
+        (*seconds, *gravity) = (1.0, 3);
+        h.frames(1);
+        h.step(&json!({"click": {"handle": "dialog:ok"}})).unwrap();
+        h.settle();
+        h.frames(2);
+        let studies = &h.app.session.doc.assembly.studies;
+        assert_eq!(studies.len(), 1, "{:?}", h.app.status);
+        assert_eq!((studies[0].steps, studies[0].keys.len()), (24, 1));
+        let Some(Kind::Motion(Mo::MotionStudy { study, playing, tracks, .. })) = h.app.dialog.as_ref().map(|d| &d.kind) else {
+            panic!("the study did not open: {:?}", h.app.status);
+        };
+        assert!(*playing && tracks.len() == 1);
+        assert_eq!(study.as_deref(), Some(studies[0].id.to_string().as_str()));
     }
 
     /// How many parts the dialog shows away from where the design has them.

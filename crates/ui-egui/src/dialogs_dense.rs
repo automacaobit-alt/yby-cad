@@ -16,6 +16,7 @@ pub(super) fn command(kind: &Kind) -> Option<&'static str> {
             crate::dialogs_motion::Mo::ContactSet { edit: true, .. } => "contact.edit",
             crate::dialogs_motion::Mo::ContactSet { .. } => "contact.create",
             crate::dialogs_motion::Mo::MotionStudy { .. } => "motion.study",
+            crate::dialogs_motion::Mo::Simulate { .. } => "motion.simulate_study",
             crate::dialogs_motion::Mo::Explode { .. } => "explode.create",
             crate::dialogs_motion::Mo::Configurations { .. } => "config.table",
         }),

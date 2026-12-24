@@ -1074,3 +1074,77 @@ fn a_link_to_a_joint_that_is_not_simulated_is_refused_for_what_holds_it() {
     let e = s.execute("motion.simulate", &json!({"duration": 0.1})).unwrap_err().to_string();
     assert!(e.contains("motion link 0 ties a simulated joint to one between fixed parts"), "{e}");
 }
+
+/// A run kept as a study is in the study's list as one undo step and plays the simulation's angle.
+#[test]
+fn a_simulated_pendulum_becomes_a_motion_study() {
+    let mut s = Session::default();
+    frame(&mut s);
+    bar(&mut s, "Bar", 0.0);
+    run(&mut s, "joint.drive", json!({"joint": "Bar hinge", "value": 30}));
+    let (undo, start) = (s.undo.len(), joint_angle(&mut s, "Bar hinge"));
+    let interval = 0.5 / 12.0;
+    let ask = json!({"duration": 0.5, "output_interval": interval});
+    let simulated = run(&mut s, "motion.simulate", ask);
+    let made = run(&mut s, "motion.simulate_study", json!({"name": "Swing", "duration": 0.5}));
+    assert_eq!((made["name"].as_str(), made["steps"].as_u64(), made["keys"].as_u64()), (Some("Swing"), Some(12), Some(1)), "{made}");
+    assert!(num(&made["max_difference"]) < 1e-6, "{made}");
+    assert_eq!(s.undo.len(), undo + 1);
+    assert!((joint_angle(&mut s, "Bar hinge") - start).abs() < 1e-9, "the design does not move");
+    for step in [0, 5, 12] {
+        run(&mut s, "motion.play", json!({"study": "Swing", "step": step}));
+        let want = num(&simulated["samples"][step]["joints"][0]["values"][0]);
+        assert!((joint_angle(&mut s, "Bar hinge") - want).abs() < 1e-6, "step {step}");
+    }
+}
+
+fn joint_angle(s: &mut Session, name: &str) -> f64 {
+    let listed = run(s, "joint.list", json!({}));
+    let joint = listed["joints"].as_array().unwrap().iter().find(|j| j["name"] == name).unwrap_or_else(|| panic!("{listed}"));
+    num(&joint["values"][0]["value"])
+}
+
+/// A slider-crank falling from 60°: the study keys the crank alone, and the rod and the slider
+/// follow it as they did in the simulation.
+#[test]
+fn a_simulated_slider_crank_keys_its_crank_alone() {
+    let mut s = Session::default();
+    part(&mut s, "Base", true, [200.0, 10.0, 10.0], [-50.0, 20.0, -5.0]);
+    // The crank along X from (0, 0, 0) to (30, 0, 0), the rod on to (110, 0, 0), where the slider is.
+    part(&mut s, "Crank", false, [30.0, 4.0, 4.0], [0.0, -2.0, -2.0]);
+    part(&mut s, "Rod", false, [80.0, 4.0, 4.0], [30.0, 4.0, -2.0]);
+    part(&mut s, "Slider", false, [20.0, 8.0, 8.0], [100.0, 10.0, -4.0]);
+    for (kind, name, a, b, x, z) in [
+        ("revolute", "Shaft", "Base", "Crank", 0, [0, 1, 0]),
+        ("revolute", "Crank pin", "Crank", "Rod", 30, [0, 1, 0]),
+        ("revolute", "Slider pin", "Rod", "Slider", 110, [0, 1, 0]),
+        ("slider", "Guide", "Base", "Slider", 110, [1, 0, 0]),
+    ] {
+        run(
+            &mut s,
+            "joint.create",
+            json!({"type": kind, "name": name, "flip": true,
+                   "a": {"occurrence": a, "point": [x, 0, 0], "z": z},
+                   "b": {"occurrence": b, "point": [x, 0, 0], "z": z}}),
+        );
+    }
+    run(&mut s, "joint.drive", json!({"joint": "Shaft", "value": 60}));
+    let made = run(&mut s, "motion.simulate_study", json!({"duration": 0.5, "gravity": [-G, 0, 0]}));
+    assert_eq!(made["keys"], json!(1), "{made}");
+    assert!(num(&made["max_difference"]) < 0.1, "{made}");
+    let shaft = s.doc.assembly.joints.iter().find(|j| j.name == "Shaft").map(|j| j.id);
+    assert_eq!(s.doc.assembly.studies[0].keys[0].joint, shaft.unwrap());
+}
+
+/// Nothing to keep: a bar hanging still, and a run too long for a study.
+#[test]
+fn a_simulation_with_nothing_to_keep_is_refused() {
+    let mut s = Session::default();
+    frame(&mut s);
+    bar(&mut s, "Bar", 0.0);
+    let e = s.execute("motion.simulate_study", &json!({"duration": 0.2})).unwrap_err().to_string();
+    assert!(e.contains("nothing moves"), "{e}");
+    let e = s.execute("motion.simulate_study", &json!({"duration": 3000})).unwrap_err().to_string();
+    assert!(e.contains("9999 steps"), "{e}");
+    assert!(s.doc.assembly.studies.is_empty());
+}

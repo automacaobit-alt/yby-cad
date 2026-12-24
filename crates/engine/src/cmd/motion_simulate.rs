@@ -516,6 +516,10 @@ mod limits_tests;
 #[path = "motion_load_case.rs"]
 pub(crate) mod load_case;
 
+// `motion.simulate_study`: a run kept as a motion study.
+#[path = "motion_simulate_study.rs"]
+pub(crate) mod study;
+
 #[cfg(test)]
 #[path = "motion_simulate_tests.rs"]
 #[allow(clippy::unwrap_used, clippy::expect_used)]

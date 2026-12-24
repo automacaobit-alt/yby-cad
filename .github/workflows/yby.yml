@@ -126,6 +126,9 @@ jobs:
           - nome: desenho tecnico
             pacotes: -p solidcraft-doc -p solidcraft-engine --lib
             filtro: test(/drawing|title_block|drafting/)
+          - nome: movimento
+            pacotes: -p solidcraft-doc -p solidcraft-dynamics -p solidcraft-engine --lib
+            filtro: test(/motion|joint|contact|assembl|ribbon|script_api|schema|registry|control_pending/) | package(solidcraft-dynamics)
           - nome: janela de abrir
             pacotes: -p solidcraft-ui-egui --test integration --test scenarios
             filtro: test(/stand_up_offer|disclosure_render|step|export|save|open|roundtrip/)

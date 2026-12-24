@@ -155,6 +155,7 @@ pub mod motion_end_stops;
 pub mod motion_load_case;
 pub mod motion_play;
 pub mod motion_simulate;
+pub mod motion_simulate_study;
 pub mod motion_trace;
 pub mod named_selection;
 pub mod net_edits;

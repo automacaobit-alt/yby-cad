@@ -1332,7 +1332,7 @@ pub(crate) fn study_index(s: &Session, p: &Value, cmd: &str) -> Result<usize> {
     by_name.or(by_id).ok_or_else(|| bad(cmd, format!("no motion study `{key}`")))
 }
 
-fn study(s: &mut Session, p: &Value) -> Result<Value> {
+pub(crate) fn study(s: &mut Session, p: &Value) -> Result<Value> {
     let cmd = "motion.study";
     let existing = if p.get("study").is_some() { Some(study_index(s, p, cmd)?) } else { None };
     let given = given_name(p, cmd)?;
