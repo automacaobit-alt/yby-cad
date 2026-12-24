@@ -37,7 +37,7 @@ const LABELS: [(&str, &str, &str); 18] = [
 const TEXTS: [(&str, &str); 4] = [
     (PART_NOTE, "Salvo indicação: linear ±0,2 mm, ângulos ±0,5°. Quebrar cantos 0,2 mm."),
     (ASSEMBLY_NOTE, "Salvo indicação: posições ±0,5 mm, ângulos ±1°. Peças: ver seus desenhos."),
-    (PART_TYPE, "Desenho de peça"),
+    (PART_TYPE, "Peça"),
     (ASSEMBLY_TYPE, "Conjunto"),
 ];
 
