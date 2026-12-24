@@ -23,7 +23,6 @@
     <Icon Id="YbyIcon.ico" SourceFile="$(var.IconPath)" />
     <Property Id="ARPPRODUCTICON" Value="YbyIcon.ico" />
     <Property Id="ARPURLINFOABOUT" Value="https://github.com/automacaobit-alt/yby-cad" />
-    <Property Id="ARPNOMODIFY" Value="1" />
 
     <!-- Uma atualizacao vai para a pasta da versao instalada. -->
     <Property Id="YBYDIR">
