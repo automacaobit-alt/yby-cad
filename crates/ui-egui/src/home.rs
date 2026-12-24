@@ -723,6 +723,10 @@ pub fn open_sample(app: &mut SolveApp, i: usize) {
     match app.home.samples.get(&i) {
         Some(s) => {
             let mut copy = s.scratch();
+            // The tab and the file it is saved to are named in the person's language.
+            if let Some(sample) = solidcraft_engine::sample::samples().get(i) {
+                copy.doc_mut().name = app.tr_label(sample.name).to_owned();
+            }
             copy.mark_saved();
             let taken = crate::documents::adopt(app, copy);
             app.home.open = false;

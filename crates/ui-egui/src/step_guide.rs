@@ -5,7 +5,8 @@
 
 use egui::{Align2, vec2};
 use serde_json::json;
-use solidcraft_engine::doc::{FeatureKind, Operation};
+use solidcraft_engine::doc::expr::{self, Kind};
+use solidcraft_engine::doc::{DocError, Document, FeatureKind, Operation, display_units, sheet::compact_number};
 use solidcraft_engine::schema::edit::PlaybackAction;
 
 use crate::SolveApp;
@@ -72,6 +73,30 @@ struct Content {
     values: Vec<String>,
 }
 
+/// What an expression that reads the design's measures comes to, such as `70 mm` for `wide`.
+fn worked_out(doc: &Document, expression: &str) -> Option<String> {
+    let (values, _) = doc.param_values();
+    let reads = std::cell::Cell::new(false);
+    let value = expr::eval_with(expression, &|name| {
+        reads.set(true);
+        values.get(name).copied().ok_or_else(|| DocError::Expr(name.to_owned()))
+    })
+    .ok()?;
+    let number = |v: f64| compact_number(v, 2);
+    if !reads.get() {
+        return None;
+    }
+    match value.kind()? {
+        Kind::Length => {
+            let (scale, unit) = display_units::unit_scale(&doc.units);
+            Some(format!("{} {unit}", number(value.v * scale)))
+        }
+        Kind::Angle => Some(format!("{}°", number(value.v.to_degrees()))),
+        Kind::Unitless => Some(number(value.v)),
+        _ => None,
+    }
+}
+
 fn content(app: &SolveApp) -> Content {
     let doc = &app.session.doc;
     let count = doc.features.len();
@@ -87,7 +112,10 @@ fn content(app: &SolveApp) -> Content {
                 .into_iter()
                 .filter(|(_, value, _)| !value.is_empty())
                 .take(VALUES)
-                .map(|(label, value, _)| format!("{}: {value}", solidcraft_ui_text::tr_label(label)))
+                .map(|(label, value, _)| {
+                    let result = worked_out(doc, &value).map(|v| format!(" = {v}")).unwrap_or_default();
+                    format!("{}: {value}{result}", solidcraft_ui_text::tr_label(label))
+                })
                 .collect(),
         },
         (Page::End, _) => {
@@ -153,11 +181,12 @@ pub(crate) fn show(app: &mut SolveApp, ctx: &egui::Context) {
     }
     let page = app.step_guide.page;
     let Content { heading, text, values } = content(app);
-    let corner = app.viewport.rect.unwrap_or_else(|| ctx.content_rect()).left_top() + vec2(16.0, 16.0);
+    // On the right, under the view cube: clear of the title bar, the Browser and most of the part.
+    let corner = ctx.content_rect().right_top() + vec2(-16.0, 190.0);
     let mut row = [false; 3];
     let mut measures = false;
     let closed = ui_kit::Window::new(egui::Id::unique("sc_step_guide"), "help", tr!("guide.title"))
-        .placed(Align2::LEFT_TOP, corner)
+        .placed(Align2::RIGHT_TOP, corner)
         .cards(1.25)
         .fields()
         .keep_open_on_escape()
@@ -166,8 +195,8 @@ pub(crate) fn show(app: &mut SolveApp, ctx: &egui::Context) {
         .show(ctx, true, |ui| {
             ui_kit::text(ui, &heading, Text::Heading("step_guide"));
             ui_kit::text(ui, &text, Text::Hint("step_guide"));
-            for value in &values {
-                ui_kit::text(ui, value, Text::Note("step_guide_value"));
+            if !values.is_empty() {
+                ui_kit::text(ui, &values.join("\n"), Text::Note("step_guide_values"));
             }
             let next = match page {
                 Page::Start => tr!("guide.begin"),
@@ -175,15 +204,13 @@ pub(crate) fn show(app: &mut SolveApp, ctx: &egui::Context) {
                 Page::End => tr!("guide.again"),
             };
             let play = if playing { tr!("guide.stop") } else { tr!("guide.watch") };
-            row = ui_kit::button_row_in_card(
-                ui,
-                "step_guide",
-                [
-                    PairButton { key: "back", label: tr!("guide.back"), icon: None },
-                    PairButton { key: "watch", label: play, icon: None },
-                    PairButton { key: "next", label: next, icon: None },
-                ],
-            );
+            let button = |key, label| PairButton { key, label, icon: None };
+            row = if page == Page::Start {
+                let [watch, next] = ui_kit::button_row_in_card(ui, "step_guide", [button("watch", play), button("next", next)]);
+                [false, watch, next]
+            } else {
+                ui_kit::button_row_in_card(ui, "step_guide", [button("back", tr!("guide.back")), button("watch", play), button("next", next)])
+            };
             if page != Page::Step {
                 [measures] =
                     ui_kit::button_row_in_card(ui, "step_guide_measures", [PairButton { key: "measures", label: tr!("guide.measures"), icon: None }]);
@@ -238,7 +265,7 @@ mod tests {
         assert_eq!(h.app.session.doc.marker, Some(1));
         let first = content(&h.app);
         assert!(first.heading.ends_with("Plate"), "{}", first.heading);
-        assert!(first.values.iter().any(|v| v.ends_with("wide")), "{:?}", first.values);
+        assert!(first.values.iter().any(|v| v.ends_with(": wide = 30 mm")), "{:?}", first.values);
 
         turn(&mut h.app, true);
         h.settle();
@@ -268,6 +295,7 @@ mod tests {
             crate::home::open_sample(&mut h.app, index);
             h.frames(2);
             assert_eq!(is_open(&h.app), open, "{}", samples[index].name);
+            assert_eq!(h.app.session.doc.name, solidcraft_ui_text::tr_label(samples[index].name));
         }
     }
 }
