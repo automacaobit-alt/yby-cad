@@ -8,7 +8,7 @@ on:
       tarefa:
         description: O que fazer
         type: choice
-        options: [testes, programa, os dois]
+        options: [testes, programa, os dois, arquivos]
         default: testes
       testes:
         description: Quais testes rodar
@@ -33,7 +33,7 @@ env:
 jobs:
   testes:
     name: Testes (Linux)
-    if: inputs.tarefa != 'programa'
+    if: inputs.tarefa == 'testes' || inputs.tarefa == 'os dois'
     runs-on: ubuntu-24.04
     timeout-minutes: 350
     env:
@@ -111,7 +111,7 @@ jobs:
   # Leitura e escrita de arquivos: os pacotes que gravam STEP, STL, OBJ, 3MF, GLB, IGES e os projetos.
   arquivos:
     name: Arquivos (${{ matrix.nome }})
-    if: inputs.tarefa != 'programa' && inputs.arquivos
+    if: inputs.tarefa == 'arquivos' || (inputs.tarefa != 'programa' && inputs.arquivos)
     runs-on: ubuntu-24.04
     timeout-minutes: 350
     strategy:
@@ -124,8 +124,8 @@ jobs:
               (package(solidcraft-io) & not test(/^dxf_out|^svg/)) |
               test(/step|iges|export|stl|obj|threemf|3mf|glb|urdf|sdf|mjcf|pdf|native_cad|cmd::file|provenance|frame_cope/)
           - nome: janela de abrir
-            pacotes: -p solidcraft-ui-egui --test stand_up_offer --test disclosure_render
-            filtro: all()
+            pacotes: -p solidcraft-ui-egui --test integration --test scenarios
+            filtro: test(/stand_up_offer|disclosure_render|step|export|save|open|roundtrip/)
     env:
       CARGO_PROFILE_CI_DEBUG: "false"
       RUST_MIN_STACK: "8388608"
@@ -175,7 +175,7 @@ jobs:
   interface:
     name: Interface inteira (${{ matrix.parte }} de 4)
     needs: testes
-    if: inputs.tarefa != 'programa' && inputs.testes == 'toda a interface'
+    if: (inputs.tarefa == 'testes' || inputs.tarefa == 'os dois') && inputs.testes == 'toda a interface'
     runs-on: ubuntu-24.04
     timeout-minutes: 150
     strategy:
@@ -221,7 +221,7 @@ jobs:
 
   programa:
     name: Programa (Windows)
-    if: inputs.tarefa != 'testes'
+    if: inputs.tarefa == 'programa' || inputs.tarefa == 'os dois'
     runs-on: windows-2025
     timeout-minutes: 350
     env:
