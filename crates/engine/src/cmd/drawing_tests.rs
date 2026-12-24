@@ -5812,3 +5812,36 @@ fn a_drawing_file_never_opens_a_design_on_a_refused_path() {
     run(&mut opened, "doc.open", json!({"path": file}));
     assert_eq!(opened.path.as_deref(), Some(part.as_str()), "a design beside the drawing still opens");
 }
+
+/// A drawing in Portuguese has the built-in block's labels and texts in it, each fitting its cell,
+/// a decimal comma, and sheets named in it, also after a new sheet, a template or a block is asked for.
+#[test]
+fn a_drawing_in_portuguese_has_a_portuguese_title_block() {
+    let labels = |s: &Session, at: usize| -> Vec<String> {
+        let block = open_one(s).sheets[at].title_block.clone().unwrap();
+        block.cells.iter().map(|cell| cell.label.as_ref().unwrap().text.clone()).collect()
+    };
+    let english: Vec<String> = solidcraft_geom::title_block::default_block().cells.iter().map(|c| c.label.as_ref().unwrap().text.clone()).collect();
+    for name in template::BUILT_INS {
+        let mut s = design();
+        let made = run(&mut s, "drawing.create", json!({"template": name, "language": "pt-BR"}));
+        assert_eq!(
+            (&made["language"], &made["sheets"][0]["name"], &made["profile"]["id"]),
+            (&json!("pt-BR"), &json!("Folha 1"), &json!("iso_129_1"))
+        );
+        let own = labels(&s, 0);
+        // "Material" is the same word.
+        let same: Vec<&String> = own.iter().zip(&english).filter(|(a, b)| a == b).map(|(a, _)| a).collect();
+        assert_eq!(same, ["Material"], "{name}");
+        assert!(tolerances(&made).as_str().unwrap().starts_with("Salvo indica"), "{name}");
+        for cell in made["sheets"][0]["title_block_cells"].as_array().unwrap() {
+            assert!(cell["notes"].as_array().is_none_or(Vec::is_empty), "{name}: {cell}");
+        }
+        run(&mut s, "drawing.sheet.add", json!({"title_block": "built-in"}));
+        assert_eq!((open_one(&s).sheets[1].name.as_str(), labels(&s, 1)), ("Folha 2", own.clone()));
+        run(&mut s, "drawing.sheet.set", json!({"sheet": "Folha 2", "title_block": "compact"}));
+        assert_eq!(labels(&s, 1), own[..12], "{name}");
+        run(&mut s, "drawing.template.apply", json!({"template": "iso-a2-part"}));
+        assert_eq!((labels(&s, 0), labels(&s, 1)), (own.clone(), own), "{name}");
+    }
+}

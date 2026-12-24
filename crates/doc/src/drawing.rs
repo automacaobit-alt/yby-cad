@@ -96,6 +96,7 @@ pub mod line_maths;
 pub mod measure;
 mod newer;
 pub mod note;
+pub mod portuguese;
 pub mod projection_symbol;
 pub mod sheet_set;
 mod sketch;

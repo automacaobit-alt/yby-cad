@@ -189,6 +189,7 @@ pub(super) fn show_picker(app: &mut SolveApp, ctx: &egui::Context) {
     if !super::active(app) || app.session.open_drawing.is_some() {
         return;
     }
+    let first_name = solidcraft_engine::doc::drawing::portuguese::sheet_name(solidcraft_ui_text::effective_language(&app.preferences.language), 1);
     let (closed, action) = ui_kit::Window::new(egui::Id::unique("sc_drawing_first_sheet"), "new", tr!("ui.drawing_first.choose_sheet"))
         .cards(2.5)
         .fields()
@@ -196,7 +197,7 @@ pub(super) fn show_picker(app: &mut SolveApp, ctx: &egui::Context) {
         .show(ctx, can_create(app) && panels::valid_sheet_name(&form.name) && form.paper.selected().is_some(), |ui| {
             panels::sheet_columns(ui, &mut form.paper, |fields, paper| {
                 panels::paper_preview(fields, paper, true, form.title_block == 0);
-                ui_kit::text_row(fields, tr!("ui.drawing_panel.name"), &mut form.name, "Sheet 1");
+                ui_kit::text_row(fields, tr!("ui.drawing_panel.name"), &mut form.name, &first_name);
                 panels::paper_border(fields, paper, Some(&DrawingBorderProfile::iso()));
                 ui_kit::choice_row(
                     fields,

@@ -11,7 +11,7 @@ use egui::{Modifiers, Pos2};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 pub use solidcraft_engine::doc::display_units::{format_length, format_mass, length_number, length_precision, unit_scale};
-use solidcraft_engine::doc::drawing::template;
+use solidcraft_engine::doc::drawing::{portuguese, template};
 use solidcraft_engine::geom::cell::Projection;
 use solidcraft_viewport::Camera;
 
@@ -2836,6 +2836,11 @@ pub(crate) fn new_drawing_params_for(doc: &solidcraft_engine::doc::Document, p: 
         let font = p.ui_font.trim();
         if solidcraft_engine::sketch::check_family(font).is_ok() {
             given.entry("font").or_insert_with(|| json!(font));
+        }
+        // A built-in template speaks Portuguese; a template file keeps the language it was saved in.
+        let language = solidcraft_ui_text::effective_language(&p.language);
+        if portuguese::is(language) && template::title(new_drawing_template(doc, p)).is_some() {
+            given.entry("language").or_insert_with(|| json!(language));
         }
     }
     params
@@ -15522,6 +15527,23 @@ mod tests {
         let first = solidcraft_engine::geom::cell::Projection::First;
         assert_eq!((family.1, file.1, none.1), (first, first, first), "a font file doesn't cost the projection");
         assert_eq!((family.2, file.2), (none.2, none.2), "the font is no undo step of its own");
+    }
+
+    /// A new drawing is in Portuguese when the interface is, and as its template says otherwise.
+    #[test]
+    fn new_drawings_follow_a_portuguese_interface() {
+        let drawn = |language: &str| {
+            let mut app = SolveApp::new(solidcraft_engine::Session::default(), Default::default());
+            app.preferences.language = language.into();
+            app.run("solid.box", json!({"length": 40, "width": 30, "height": 10})).unwrap();
+            app.run("drawing.create", json!({})).unwrap();
+            let d = app.session.drawing("test").unwrap();
+            (d.language.clone(), d.sheets[0].name.clone())
+        };
+        assert_eq!(drawn("pt-BR"), ("pt-BR".to_string(), "Folha 1".to_string()));
+        for other in ["en", "de"] {
+            assert_eq!(drawn(other), ("en".to_string(), "Sheet 1".to_string()), "{other}");
+        }
     }
 
     /// #6474, #2742: Maya moves the camera with Alt and any button, HFSS with Alt or Shift+Alt and

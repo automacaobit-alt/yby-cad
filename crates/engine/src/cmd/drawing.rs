@@ -16,7 +16,7 @@ use solidcraft_doc::drawing::balloon::balloons_by_row;
 use solidcraft_doc::drawing::length_format::{DEFAULT_DENOMINATOR, LengthFormat};
 use solidcraft_doc::drawing::table::Kind;
 use solidcraft_doc::drawing::view::{Diagonal, MAX_VIEW_DEPTH, View, ViewKind};
-use solidcraft_doc::drawing::{self, Drawing, SheetComponent, Source, template};
+use solidcraft_doc::drawing::{self, Drawing, SheetComponent, Source, portuguese, template};
 use solidcraft_doc::drawing_view::ViewDirection;
 use solidcraft_doc::ids;
 use solidcraft_geom::cell::Warning;
@@ -190,6 +190,12 @@ fn create(s: &mut Session, p: &Value) -> Result<Value> {
     let steps = s.undo.iter().chain(&s.redo).filter_map(|step| step.part);
     let taken: BTreeSet<u64> = s.doc.drawings.iter().map(|d| d.id).chain(steps).collect();
     let mut d = template::instantiate(&chosen, &name, &taken, &mut s.ids).map_err(fail)?;
+    if let Some(language) = request.language {
+        d.language = language;
+    }
+    if template::title(from).is_some() {
+        portuguese::from_built_in(&mut d);
+    }
     if (request.omit_first_sheet_title_block || request.first_sheet_name.is_some() || request.first_sheet_paper.is_some())
         && let Some(sheet) = d.sheets.first_mut()
     {
@@ -206,9 +212,6 @@ fn create(s: &mut Session, p: &Value) -> Result<Value> {
             sheet.title_block = None;
             sheet.title_block_overrides.clear();
         }
-    }
-    if let Some(language) = request.language {
-        d.language = language;
     }
     if let Some(projection) = request.projection {
         d.projection = projection;
@@ -295,13 +298,17 @@ fn template_apply(s: &mut Session, p: &Value) -> Result<Value> {
     let cmd = "drawing.template.apply";
     let fail = |e: solidcraft_doc::DocError| bad(cmd, e.to_string());
     let from = text(cmd, p, "template")?.ok_or_else(|| bad(cmd, "`template` must be a template's name (drawing.template.list)"))?;
-    let chosen = template_named(cmd, from)?;
+    let mut chosen = template_named(cmd, from)?;
     let dry_run = match p.get("dry_run") {
         None => false,
         Some(Value::Bool(dry_run)) => *dry_run,
         Some(_) => return Err(bad(cmd, "`dry_run` is true or false")),
     };
     let record = s.drawing(cmd)?.clone();
+    if template::title(from).is_some() {
+        chosen.language.clone_from(&record.language);
+        portuguese::from_built_in(&mut chosen);
+    }
     let (applied, changed) = template::apply(&record, &chosen, &mut s.ids).map_err(fail)?;
     // The views on a sheet whose room changed: listed when they fall outside or over the block, never moved.
     let views: Vec<u64> = changed.iter().filter(|c| c.paper || c.border || c.title_block).flat_map(|c| applied.on_sheet(c.sheet).views).collect();

@@ -5,6 +5,7 @@ use solidcraft_engine::doc::drawing::{
     dimension::{DimensionKind, DimensionRole, DimensionTolerance},
     length_format::{DEFAULT_DENOMINATOR, DENOMINATORS, LengthFormat},
     measure::{LinearDirection, Reading},
+    portuguese,
 };
 use solidcraft_engine::doc::drawing_view::{Exploded, Shows, TangentEdges, ViewDirection};
 
@@ -1093,8 +1094,9 @@ impl AddSheet {
 pub(super) fn add_window(app: &mut SolveApp, ctx: &egui::Context, mut form: AddSheet) -> Option<AddSheet> {
     let drawing = app.session.drawing("drawing.inspect").ok()?.clone();
     let after = drawing.sheets.get(form.after)?;
-    let default_name =
-        (drawing.sheets.len() + 1..).map(|n| format!("Sheet {n}")).find(|name| drawing.sheets.iter().all(|sheet| sheet.name != *name))?;
+    let default_name = (drawing.sheets.len() + 1..)
+        .map(|n| portuguese::sheet_name(&drawing.language, n))
+        .find(|name| drawing.sheets.iter().all(|sheet| sheet.name != *name))?;
     let ready = valid_sheet_name(&form.name) && form.paper.selected().is_some();
     let (closed, action) = ui_kit::Window::new(egui::Id::unique("sc_drawing_add_sheet"), "plus", tr!("ui.drawing_sheets.add"))
         .cards(2.5)
@@ -1695,9 +1697,10 @@ fn sheet_fields(app: &mut SolveApp, ui: &mut egui::Ui, sheet: &Sheet, owner: (u6
     let built_in = tr!("ui.drawing_panel.built_in");
     let none = tr!("ui.drawing_panel.none");
     let compact = tr!("ui.drawing_panel.compact");
+    let language = app.session.drawing("drawing.inspect").map(|drawing| drawing.language.clone()).unwrap_or_default();
     let current = match sheet.title_block.as_ref() {
-        Some(block) if *block == *STANDARD_TITLE_BLOCK => built_in,
-        Some(block) if *block == *COMPACT_TITLE_BLOCK => compact,
+        Some(block) if *block == portuguese::title_block(STANDARD_TITLE_BLOCK.clone(), &language) => built_in,
+        Some(block) if *block == portuguese::title_block(COMPACT_TITLE_BLOCK.clone(), &language) => compact,
         Some(_) => tr!("ui.graphics_custom"),
         None => none,
     };

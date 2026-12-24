@@ -123,6 +123,9 @@ jobs:
             filtro: >-
               (package(solidcraft-io) & not test(/^dxf_out|^svg/)) |
               test(/step|iges|export|stl|obj|threemf|3mf|glb|urdf|sdf|mjcf|pdf|native_cad|cmd::file|provenance|frame_cope/)
+          - nome: desenho tecnico
+            pacotes: -p solidcraft-doc -p solidcraft-engine --lib
+            filtro: test(/drawing|title_block|drafting/)
           - nome: janela de abrir
             pacotes: -p solidcraft-ui-egui --test integration --test scenarios
             filtro: test(/stand_up_offer|disclosure_render|step|export|save|open|roundtrip/)

@@ -14,7 +14,7 @@ use std::collections::BTreeMap;
 use std::sync::Arc;
 
 use serde_json::Value;
-use solidcraft_doc::drawing::{Drawing, Excluded, OnSheet, Sheet, SheetComponent};
+use solidcraft_doc::drawing::{Drawing, Excluded, OnSheet, Sheet, SheetComponent, portuguese};
 use solidcraft_doc::ids;
 use solidcraft_geom::drawing_sheet::{Margins, Orientation, SheetSize};
 use solidcraft_geom::drawing_view::Scale;
@@ -137,7 +137,7 @@ fn sheet_at(cmd: &str, d: &Drawing, p: &Value, key: &str) -> Result<usize> {
 
 /// The settings `p` gives a sheet, over the ones it has. Answers the cells whose typed text a new
 /// title block drops ([`Sheet::set_title_block`]).
-fn apply(cmd: &str, sheet: &mut Sheet, p: &Value) -> Result<Vec<String>> {
+fn apply(cmd: &str, sheet: &mut Sheet, language: &str, p: &Value) -> Result<Vec<String>> {
     if let Some(name) = p.get("name") {
         sheet.name = name.as_str().ok_or_else(|| bad(cmd, "`name` must be text"))?.to_string();
     }
@@ -152,8 +152,12 @@ fn apply(cmd: &str, sheet: &mut Sheet, p: &Value) -> Result<Vec<String>> {
     let lost = match p.get("title_block") {
         None => Vec::new(),
         Some(Value::Null) => sheet.set_title_block(None),
-        Some(Value::String(name)) if name == "built-in" => sheet.set_title_block(Some(title_block::default_block())),
-        Some(Value::String(name)) if name == "compact" => sheet.set_title_block(Some(title_block::compact_block())),
+        Some(Value::String(name)) if name == "built-in" => {
+            sheet.set_title_block(Some(portuguese::title_block(title_block::default_block(), language)))
+        }
+        Some(Value::String(name)) if name == "compact" => {
+            sheet.set_title_block(Some(portuguese::title_block(title_block::compact_block(), language)))
+        }
         Some(block) => {
             let block = serde_json::from_value::<TitleBlock>(block.clone()).map_err(|e| bad(cmd, format!("`title_block`: {e}")))?;
             sheet.set_title_block(Some(block))
@@ -240,7 +244,10 @@ fn add(s: &mut Session, p: &Value) -> Result<Value> {
     s.edit_drawing(cmd, |d| {
         let after = if p.get("after").is_some() { sheet_at(cmd, d, p, "after")? } else { d.sheets.len().saturating_sub(1) };
         let model = d.sheets.get(after).ok_or_else(|| bad(cmd, "the drawing has no sheet to follow"))?;
-        let free = (d.sheets.len() + 1..).map(|n| format!("Sheet {n}")).find(|name| d.sheets.iter().all(|s| s.name != *name)).unwrap_or_default();
+        let free = (d.sheets.len() + 1..)
+            .map(|n| portuguese::sheet_name(&d.language, n))
+            .find(|name| d.sheets.iter().all(|s| s.name != *name))
+            .unwrap_or_default();
         // A new sheet has the profile's border zones, also after one that keeps those it was saved with.
         let mut sheet = Sheet {
             id,
@@ -251,7 +258,7 @@ fn add(s: &mut Session, p: &Value) -> Result<Value> {
             saved_zones: false,
             ..(**model).clone()
         };
-        apply(cmd, &mut sheet, p)?;
+        apply(cmd, &mut sheet, &d.language, p)?;
         d.sheets.insert(after + 1, Arc::new(sheet));
         Ok(())
     })?;
@@ -286,11 +293,12 @@ fn set(s: &mut Session, p: &Value) -> Result<Value> {
     let before = s.drawing(cmd)?.clone();
     let (id, room, lost) = s.edit_drawing(cmd, |d| {
         let at = sheet_at(cmd, d, p, "sheet")?;
+        let language = d.language.clone();
         let sheet = Arc::make_mut(d.sheets.get_mut(at).ok_or_else(|| bad(cmd, "no such sheet"))?);
         let room = |s: &Sheet| (s.sheet, s.title_block.clone(), s.border.map(|b| b.laid_out_margins()));
         let was = room(sheet);
         let was_scale = sheet.scale;
-        let lost = apply(cmd, sheet, p)?;
+        let lost = apply(cmd, sheet, &language, p)?;
         set_border(cmd, sheet, p)?;
         let changed = (sheet.id, room(sheet) != was, lost);
         if let (Some(scale), None) = (was_scale, sheet.scale) {
