@@ -8663,6 +8663,9 @@ pub fn show(app: &mut SolveApp, ctx: &egui::Context) {
         app.session.feature_edit_sketch = None;
         crate::command_sketch::closed(app, applied);
         crate::dialogs_motion::closed(app, &mut d, applied);
+        if let Kind::Assembly(k) = &d.kind {
+            crate::dialogs_assembly::closed(app, k, applied);
+        }
         if !applied && let Kind::InsertDrawing(p) = &d.kind {
             crate::dialogs_insert_drawing::cancel_open(app, p);
         }
@@ -9169,6 +9172,9 @@ pub fn cancel(app: &mut SolveApp) {
     crate::command_sketch::closed(app, false);
     if let Some(mut d) = app.dialog.take() {
         crate::dialogs_motion::closed(app, &mut d, false);
+        if let Kind::Assembly(k) = &d.kind {
+            crate::dialogs_assembly::closed(app, k, false);
+        }
         if let Kind::InsertDrawing(p) = &d.kind {
             crate::dialogs_insert_drawing::cancel_open(app, p);
         }

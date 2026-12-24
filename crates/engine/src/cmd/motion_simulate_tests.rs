@@ -1134,6 +1134,14 @@ fn a_simulated_slider_crank_keys_its_crank_alone() {
     assert!(num(&made["max_difference"]) < 0.1, "{made}");
     let shaft = s.doc.assembly.joints.iter().find(|j| j.name == "Shaft").map(|j| j.id);
     assert_eq!(s.doc.assembly.studies[0].keys[0].joint, shaft.unwrap());
+    // A motor on the crank takes it round, over both ends of the slider's stroke.
+    let drives = json!([{"joint": "Shaft", "profile": {"type": "linear", "rate": 360}}]);
+    let made = run(&mut s, "motion.simulate_study", json!({"duration": 1.5, "drives": drives}));
+    assert!(num(&made["max_difference"]) < 0.1, "{made}");
+    let key = &s.doc.assembly.studies[1].keys[0];
+    assert_eq!(key.joint, shaft.unwrap());
+    let turned = key.points[key.points.len() - 1].1 - key.points[0].1;
+    assert!((turned.to_degrees().abs() - 540.0).abs() < 0.5, "one and a half turns, not {turned} rad");
 }
 
 /// Nothing to keep: a bar hanging still, and a run too long for a study.

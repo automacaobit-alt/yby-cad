@@ -1,19 +1,28 @@
 {
   "en": {
+    "Edge midpoint": "Edge midpoint",
     "SIMULATE WITH GRAVITY": "SIMULATE WITH GRAVITY",
     "cmd.motion_simulate_study": "Simulate with Gravity",
     "help.motion.simulate_study": "Lets the assembly go under gravity and keeps the motion as a motion study, which opens playing. Use it to watch a mechanism fall, swing and stop at its joints' limits.",
+    "joint.made_components": "{bodies} are components of their own now, so a joint can hold them.",
     "ui.simulate_gravity": "Gravity toward",
-    "ui.simulate_hint": "The parts start from where they are, at rest. The motion becomes a motion study, which opens playing."
+    "ui.simulate_hint": "The parts start from where they are. A motor turns or slides its joint at a steady speed. The motion becomes a motion study, which opens playing.",
+    "ui.simulate_motor": "Motor on",
+    "ui.simulate_no_motor": "No motor"
   },
   "ja": {
+    "Edge midpoint": "エッジの中点",
     "SIMULATE WITH GRAVITY": "重力でシミュレーション",
     "cmd.motion_simulate_study": "重力でシミュレーション",
     "help.motion.simulate_study": "アセンブリを重力で動かし、その動きをモーションスタディとして保存し、再生しながら開きます。機構が落ちる、揺れる、ジョイントの限界で止まる様子を見るときに使います。",
+    "joint.made_components": "ジョイントで接続できるように、{bodies} をそれぞれコンポーネントにしました。",
     "ui.simulate_gravity": "重力の向き",
-    "ui.simulate_hint": "部品は現在の位置から静止状態で動き始めます。動きはモーションスタディになり、再生しながら開きます。"
+    "ui.simulate_hint": "部品は今の位置から動き始めます。モーターは選んだジョイントを一定の速度で回転またはスライドさせます。動きはモーションスタディとして保存され、再生されます。",
+    "ui.simulate_motor": "モーターの位置",
+    "ui.simulate_no_motor": "モーターなし"
   },
   "pt-BR": {
+    "Edge midpoint": "Meio da aresta",
     "SIMULATE WITH GRAVITY": "SIMULAR COM GRAVIDADE",
     "cmd.assemble.cancel": "Cancelar montagem",
     "cmd.assembly.drag_scope": "Alcance do arraste",
@@ -58,6 +67,7 @@
     "joint.kind.revolute": "Gira em torno do eixo comum. Nada desliza ao longo dele.",
     "joint.kind.rigid": "Mantém as duas peças paradas uma em relação à outra.",
     "joint.kind.slider": "Desliza ao longo do eixo. Nada gira em torno dele.",
+    "joint.made_components": "{bodies} viraram componentes, para a junta poder encaixá-los.",
     "joint.moves_neither": "{joint} não move nenhuma das peças: as duas estão aterradas ({a}, {b}). Desaterre uma para a junta posicioná-la.",
     "joint.moves_neither_root": "{joint} não move nenhuma das peças: {occurrence} está aterrada e o outro lado está na montagem principal, que não se move. Desaterre {occurrence} para a junta posicioná-la.",
     "joint.pick_side_again": "{joint} está com erro. Escolha {side} de novo: {reason}",
@@ -120,13 +130,19 @@
     "ui.exploded_views_assembled": "Montado",
     "ui.pen_report_contact": "Contato",
     "ui.simulate_gravity": "Gravidade para",
-    "ui.simulate_hint": "As peças partem de onde estão, paradas. O movimento vira um estudo de movimento, que abre tocando."
+    "ui.simulate_hint": "As peças partem de onde estão. O motor gira ou empurra a junta escolhida em velocidade constante. O movimento vira um estudo de movimento, que abre tocando.",
+    "ui.simulate_motor": "Motor em",
+    "ui.simulate_no_motor": "Sem motor"
   },
   "zh": {
+    "Edge midpoint": "边中点",
     "SIMULATE WITH GRAVITY": "重力仿真",
     "cmd.motion_simulate_study": "重力仿真",
     "help.motion.simulate_study": "让装配体在重力下运动，并将运动保存为运动算例，打开时自动播放。用于观察机构下落、摆动以及在关节限位处停止。",
+    "joint.made_components": "{bodies} 现在各自成为组件，可以用关节连接。",
     "ui.simulate_gravity": "重力方向",
-    "ui.simulate_hint": "零件从当前位置静止开始运动。运动会保存为运动算例，并在打开时播放。"
+    "ui.simulate_hint": "零件从当前位置开始运动。电机以恒定速度转动或推动所选关节。运动会保存为运动算例并开始播放。",
+    "ui.simulate_motor": "电机位置",
+    "ui.simulate_no_motor": "无电机"
   }
 }

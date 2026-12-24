@@ -282,6 +282,10 @@ pub struct WholeComponent {
 /// The Joint and As-built Joint dialogs.
 #[derive(Clone, Debug)]
 pub struct JointForm {
+    /// The picked loose bodies were made components of their own, or could not be: not tried again.
+    components_tried: bool,
+    /// The design in the undo step that made them: Cancel takes that step back ([`closed`]).
+    made_components: Option<std::sync::Arc<solidcraft_engine::doc::Document>>,
     pub name: String,
     pub as_built: bool,
     /// Editing this joint, including its primary origins, secondary alignment and limits.
@@ -384,6 +388,8 @@ struct JointValueDraft {
 impl JointForm {
     fn new(as_built: bool, doc: &solidcraft_engine::doc::Document) -> JointForm {
         JointForm {
+            components_tried: false,
+            made_components: None,
             name: String::new(),
             as_built,
             editing: None,
@@ -2166,6 +2172,16 @@ pub fn rows(app: &mut SolveApp, host: &mut impl ToolBody, k: &mut Asm, inputs: &
             // Picks that make no joint say why, under them, and offer the way out (#1239).
             if let Some((why, bodies)) = problem {
                 let mut from_bodies = false;
+                // Once: where it can't be done, or was undone, the button below is the way.
+                if !f.components_tried && loose_bodies(app, &bodies) {
+                    f.components_tried = true;
+                    if app.run("component.from_bodies", json!({ "bodies": bodies })).is_ok() {
+                        f.made_components = app.session.undo.last().map(|step| step.doc.clone());
+                        app.set_status(tr!("joint.made_components", bodies = &bodies.join(", ")), false);
+                    }
+                    host.request_frame_after(std::time::Duration::ZERO);
+                    return enter;
+                }
                 host.show([Field::warning("joint_problem", &why)]);
                 if !bodies.is_empty() {
                     host.show([Field::action("from_bodies", tr!("cmd.component_from_bodies"), true, &mut from_bodies)
@@ -3812,6 +3828,26 @@ pub(crate) struct GroundedSides {
     pub name: String,
 }
 
+/// Whether the parts picked are loose bodies to make components of without asking: in Creative
+/// Mode two bodies are two parts. The bodies of a component stay together until the person says so.
+pub(crate) fn loose_bodies(app: &SolveApp, bodies: &[String]) -> bool {
+    crate::creative_mode::on(app)
+        && !bodies.is_empty()
+        && bodies.iter().all(|b| placement_of_body(&app.session, b).is_some_and(|path| path.is_empty()))
+}
+
+/// The dialog closed (`applied`: by OK): on Cancel the bodies it made components of are loose again,
+/// unless something else was done since.
+pub(crate) fn closed(app: &mut SolveApp, k: &Asm, applied: bool) {
+    if let Asm::Joint(f) = k
+        && !applied
+        && let Some(made) = &f.made_components
+        && app.session.undo.last().is_some_and(|step| std::sync::Arc::ptr_eq(&step.doc, made))
+    {
+        let _ = app.run("edit.undo", json!({}));
+    }
+}
+
 /// The Joint dialog's note when both picks are on parts that can't move (#12867): grounded
 /// parts, or the root's own bodies, which never move. A joint between them moves neither. `None`
 /// while editing, before both sides are picked, or when either side is on a part that can move.
@@ -4620,7 +4656,7 @@ pub fn overlay(app: &SolveApp, painter: &egui::Painter, proj: &Proj, d: &mut Dia
         .collect();
     for (n, (s, c)) in picked.iter().enumerate() {
         let tag = format!("Component {}", n + 1);
-        glyph(painter, proj, s, *c, app.cam.half_height(), two.then_some(tag.as_str()));
+        glyph(painter, proj, s, *c, app.cam.half_height(), two.then_some(solidcraft_ui_text::tr_label(&tag)));
     }
     if offsets_shown
         && let [_, (component_2, _)] = picked.as_slice()
@@ -4641,7 +4677,7 @@ pub fn overlay(app: &SolveApp, painter: &egui::Painter, proj: &Proj, d: &mut Dia
                 *hover = Some((sel.clone(), snap));
             }
             if let Some((_, Some(s))) = hover.as_ref() {
-                glyph(painter, proj, s, t.hover_profile_edge, app.cam.half_height(), Some(snap_tag(s)));
+                glyph(painter, proj, s, t.hover_profile_edge, app.cam.half_height(), Some(solidcraft_ui_text::tr_label(snap_tag(s))));
             }
         }
         None => *hover = None,

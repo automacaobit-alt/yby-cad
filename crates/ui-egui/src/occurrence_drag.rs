@@ -8,6 +8,8 @@
 //! outermost placement on the grabbed body's path from the design root that is not grounded
 //! ([`assemble_placement_of`]). A press on a part that can't move (grounded all the way down, or
 //! a plain body that is in no component) says why in the status line and draws no selection box.
+//! In Creative Mode a plain body moves too: the drag makes it a component of its own first
+//! ([`freed`]), in the drag's own undo step.
 //!
 //! Floating chains move together whichever member is grabbed. Parts held by joints to something
 //! fixed go to `joint_drag`. Both drags grab the part [`grabbed_face`] finds: a selected part
@@ -182,18 +184,48 @@ pub fn start(app: &mut SolveApp, proj: &Proj, p: Pos2) -> bool {
     if !app.session.assembling() {
         return placement_of(app, &body).is_some_and(|path| app.session.drag_group(&path).is_ok());
     }
+    let mut checkpoint = None;
+    let mut step = None;
+    let found = match scoped_placement_of(app, &body) {
+        Err(Stuck::PlainBody) if crate::dialogs_assembly::loose_bodies(app, std::slice::from_ref(&body)) => {
+            checkpoint = checkpoint_now(app);
+            step = freed(app, &body);
+            scoped_placement_of(app, &body)
+        }
+        found => found,
+    };
     // A part that can't move is left to `joint_drag` (held by joints) and then to `refuse`.
-    let Ok((path, group)) = scoped_placement_of(app, &body) else { return false };
+    let Ok((path, group)) = found else { return false };
     let Some(local) = app.session.occurrence_placement(&path).ok().and_then(|x| mat_inverse(&x.world)).map(|inv| apply_point(&inv, at)) else {
         return false;
     };
     // In Assemble mode the grabbed face's points snap to the other parts' (`assemble_snap`).
     let snap = Some(Arc::new(crate::assemble_snap::gather(app, &path, &group, &body, face, at)));
     let ghost = Arc::new(moving_bodies(app, &path, &group));
-    let checkpoint = app.session.execute("edit.checkpoint", &json!({})).ok().and_then(|r| r["checkpoint"].as_u64());
+    let checkpoint = checkpoint.or_else(|| checkpoint_now(app));
     app.viewport.occurrence_drag =
-        Some(Drag { path, local, origin: at, normal: proj.ray(p).1, checkpoint, step: None, snap, snapped: None, flush: None, ghost });
+        Some(Drag { path, local, origin: at, normal: proj.ray(p).1, checkpoint, step, snap, snapped: None, flush: None, ghost });
     true
+}
+
+fn checkpoint_now(app: &mut SolveApp) -> Option<u64> {
+    app.session.execute("edit.checkpoint", &json!({})).ok().and_then(|r| r["checkpoint"].as_u64())
+}
+
+/// Make the loose `body` a component of its own that is free to move (a design's first component
+/// comes grounded), in one undo step: the design that step holds.
+fn freed(app: &mut SolveApp, body: &str) -> Option<Arc<Document>> {
+    app.run("component.from_bodies", json!({ "bodies": [body] })).ok()?;
+    let step = app.session.undo.last()?.doc.clone();
+    let path = placement_of(app, body)?;
+    if app.session.occurrence_placement(&path).is_ok_and(|placement| placement.grounded)
+        && let Some(occurrence) = path.last()
+        && app.run("occurrence.ground", json!({ "occurrence": occurrence, "grounded": false })).is_ok()
+        && !app.session.undo.last().is_some_and(|last| Arc::ptr_eq(&last.doc, &step))
+    {
+        app.session.undo.pop();
+    }
+    Some(step)
 }
 
 /// In Assemble mode, a press on a part that neither drag took: the status line says why it stays,

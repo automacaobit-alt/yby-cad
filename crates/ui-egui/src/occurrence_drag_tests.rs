@@ -275,6 +275,35 @@ fn a_drag_on_a_plain_body_says_it_needs_a_component() {
     assert!(std::sync::Arc::ptr_eq(&doc, &h.app.session.doc), "the design is unchanged");
 }
 
+/// In Creative Mode a drag on a loose body moves it, as a component of its own: one undo step puts
+/// it back loose, and so does Escape.
+#[test]
+fn in_creative_mode_a_drag_moves_a_loose_body() {
+    let mut h = Harness::new();
+    h.app.home.open = false;
+    h.app.preferences.creative_mode = true;
+    run(&mut h, "solid.box", json!({"length": 10, "width": 10, "height": 10, "corner": [-5, -5, 0]}));
+    run(&mut h, "assemble.begin", json!({}));
+    h.call("ui.view", json!({"view": "top"}));
+    h.app.cam.distance = 200.0;
+    h.frames(3);
+    let steps = h.app.session.undo.len();
+    let a = screen(&mut h, Vec3::new(3.0, -3.0, 10.0));
+    let b = a + egui::vec2(60.0, 40.0);
+    press_and_move(&mut h, a, b, Default::default());
+    assert!(h.app.viewport.occurrence_drag.is_some(), "{:?}", status(&h));
+    release(&mut h, b);
+    assert_eq!((h.app.session.doc.components.len(), h.app.session.undo.len()), (1, steps + 1), "one part, one undo step");
+    let part = h.app.session.doc.occurrences[0].id;
+    assert!(origin(&h, &[part]).len() > 5.0, "the part moved");
+    run(&mut h, "edit.undo", json!({}));
+    assert!(h.app.session.doc.components.is_empty(), "loose again");
+    press_and_move(&mut h, a, b, Default::default());
+    key(&mut h, egui::Key::Escape, true);
+    release(&mut h, b);
+    assert!(h.app.session.doc.components.is_empty(), "Escape leaves it loose");
+}
+
 /// New Component nests each new component under the active one, so the second part of a design
 /// made the default way sits inside the first, grounded one, and is active. In Assemble mode a
 /// drag on it moves it inside the grounded part, with it or the design active, and a drag on the

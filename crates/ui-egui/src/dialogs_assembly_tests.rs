@@ -2814,6 +2814,36 @@ fn picks_on_one_component_say_why_and_offer_components() {
     assert!(text_at(&out, &why).is_none(), "nothing left to say");
 }
 
+/// In Creative Mode two loose bodies are two parts: picking a face of each makes them components
+/// without a question, Cancel leaves them loose again and OK keeps the joint.
+#[test]
+fn loose_bodies_picked_for_a_joint_become_components_and_cancel_takes_it_back() {
+    let mut h = crate::scenario::Harness::new();
+    h.app.preferences.creative_mode = true;
+    for x in [0, 30] {
+        h.app.run("solid.box", json!({"length": 20, "width": 20, "height": 10, "corner": [x, 0, 0], "operation": "new"})).unwrap();
+    }
+    let pick = |h: &mut crate::scenario::Harness| {
+        h.app.session.selection.clear();
+        h.app.start("joint.create");
+        let mut d = h.app.dialog.take().unwrap();
+        d.pick(&h.app.session, face_sel(&h.app.session, Vec3::new(10.0, 10.0, 10.0)).unwrap());
+        d.pick(&h.app.session, face_sel(&h.app.session, Vec3::new(40.0, 10.0, 0.0)).unwrap());
+        h.app.dialog = Some(d);
+        h.frames(3);
+    };
+    let own = |h: &crate::scenario::Harness| ["Body1", "Body2"].iter().filter(|b| h.app.session.doc.find_component(b).is_some()).count();
+    pick(&mut h);
+    assert_eq!(own(&h), 2, "each body has a component: {:?}", h.app.status);
+    crate::dialogs::cancel(&mut h.app);
+    h.frames(2);
+    assert_eq!(own(&h), 0, "Cancel leaves the bodies loose");
+    pick(&mut h);
+    h.step(&json!({"click": {"handle": "dialog:ok"}})).unwrap();
+    h.settle();
+    assert_eq!((own(&h), h.app.session.doc.assembly.joints.len()), (2, 1), "{:?}", h.app.status);
+}
+
 /// #12867: a joint between two grounded parts moves neither. The Joint dialog says so under the
 /// picks and offers to unground the second part; after that the note is gone. A joint made
 /// between them anyway says the same in Messages, as an error.

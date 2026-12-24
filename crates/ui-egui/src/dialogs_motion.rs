@@ -190,6 +190,10 @@ pub enum Mo {
         seconds: f64,
         /// Which way things fall, in [`GRAVITY`].
         gravity: usize,
+        /// The joint value a motor turns or pushes: the joint and which of its values.
+        motor: Option<(u64, usize)>,
+        /// The motor's speed: rpm for a turn, mm/s for a slide.
+        speed: f64,
     },
     Explode {
         name: String,
@@ -667,7 +671,10 @@ pub fn start(app: &SolveApp, id: &str) -> Option<(Kind, Vec<SelInput>)> {
         ),
         "motion.simulate_study" => {
             let up_y = app.cam.up == solidcraft_viewport::UpAxis::Y;
-            (Mo::Simulate { name: n("Motion Study", "motion.list"), seconds: 5.0, gravity: usize::from(up_y) }, vec![])
+            (
+                Mo::Simulate { name: n("Motion Study", "motion.list"), seconds: 5.0, gravity: usize::from(up_y), motor: None, speed: MOTOR_SPEED },
+                vec![],
+            )
         }
         "explode.create" => {
             (Mo::Explode { name: n("Exploded View", "explode.list"), scale: 1.0, preview: None, saved: None, shown: None, error: None }, vec![])
@@ -691,6 +698,11 @@ const GRAVITY: [(&str, [f64; 3]); 6] = [
 ];
 /// Standard gravity, mm/s².
 const STANDARD_GRAVITY: f64 = 9806.65;
+/// A motor's speed to begin with: one turn in the window's first 5 s.
+const MOTOR_SPEED: f64 = 12.0;
+/// The fastest motor the window offers: a study keeps [`STEPS_PER_S`] positions a second, and a
+/// faster crank would seem to turn backwards.
+const FASTEST_MOTOR: f64 = 300.0;
 /// The longest simulation the window asks for, s.
 const LONGEST: f64 = 60.0;
 
@@ -1318,6 +1330,28 @@ fn joints_moving(app: &SolveApp) -> Vec<(u64, &str, JointKind)> {
     app.session.doc.assembly.joints.iter().filter(|j| j.kind != JointKind::Rigid).map(|j| (j.id, j.name.as_str(), j.kind)).collect()
 }
 
+/// A joint value a motor can drive.
+struct Drivable {
+    joint: u64,
+    index: usize,
+    label: String,
+    angle: bool,
+}
+
+/// The joint values a motor can drive: the turns and slides of the joints that move.
+fn drivable(app: &SolveApp) -> Vec<Drivable> {
+    let mut out = Vec::new();
+    for j in app.session.doc.assembly.joints.iter().filter(|j| !j.suppressed && !j.kind.is_relation() && j.kind != JointKind::Ball) {
+        let dofs = j.kind.dofs();
+        for (index, dof) in dofs.iter().enumerate() {
+            let name = crate::i18n::tr_name(&j.name);
+            let label = if dofs.len() > 1 { format!("{name} · {}", solidcraft_ui_text::tr_label(dof)) } else { name };
+            out.push(Drivable { joint: j.id, index, label, angle: j.kind.is_angle(index) });
+        }
+    }
+    out
+}
+
 pub fn window_rows(app: &mut SolveApp, ui: &mut egui::Ui, k: &mut Mo) {
     if let Mo::Configurations { new_row, error, rule_editor } = k {
         configurations_rows(app, ui, new_row, error, rule_editor);
@@ -1435,14 +1469,24 @@ pub fn rows(app: &mut SolveApp, host: &mut impl ToolBody, k: &mut Mo, inputs: &m
             }
         }
         Mo::MotionStudy { .. } => enter = motion_study_rows(app, host, k, inputs),
-        Mo::Simulate { name, seconds, gravity } => {
+        Mo::Simulate { name, seconds, gravity, motor, speed } => {
             let ways = GRAVITY.map(|(label, _)| label);
+            let values = drivable(app);
+            let mut at = motor.and_then(|m| values.iter().position(|v| (v.joint, v.index) == m)).map_or(0, |i| i + 1);
+            let motors: Vec<&str> = std::iter::once(tr!("ui.simulate_no_motor")).chain(values.iter().map(|v| v.label.as_str())).collect();
             host.show([
                 Field::text("simulate_name", "Name", name, ""),
                 Field::numeric("simulate_seconds", Numeric::Number("Duration", seconds, 0.1..=LONGEST, 0.1, "s")),
                 Field::choice("simulate_gravity", tr!("ui.simulate_gravity"), gravity, &ways),
-                Field::hint("simulate_hint", tr!("ui.simulate_hint")),
+                Field::choice("simulate_motor", tr!("ui.simulate_motor"), &mut at, &motors),
             ]);
+            let driven = at.checked_sub(1).and_then(|i| values.get(i));
+            *motor = driven.map(|v| (v.joint, v.index));
+            if let Some(v) = driven {
+                let unit = if v.angle { "rpm" } else { "mm/s" };
+                host.show([Field::numeric("simulate_speed", Numeric::Number("Speed", speed, -FASTEST_MOTOR..=FASTEST_MOTOR, 1.0, unit))]);
+            }
+            host.show([Field::hint("simulate_hint", tr!("ui.simulate_hint"))]);
         }
         Mo::Explode { name, scale, preview, saved, shown, error } => {
             host.show([
@@ -1783,10 +1827,17 @@ pub fn commands(app: &SolveApp, k: &Mo, inputs: &[SelInput]) -> Result<Vec<(Stri
         Mo::MotionStudy { name, study, steps, tracks, configs, params, .. } => {
             vec![("motion.study".into(), study_params(&app.session, name, study.as_deref(), steps, tracks, configs, params)?)]
         }
-        Mo::Simulate { name, seconds, gravity } => {
+        Mo::Simulate { name, seconds, gravity, motor, speed } => {
             let way = GRAVITY.get(*gravity).map_or([0.0, 0.0, -1.0], |(_, way)| *way);
             let gravity = way.map(|x| x * STANDARD_GRAVITY);
-            vec![("motion.simulate_study".into(), json!({"name": name, "duration": seconds, "fps": STEPS_PER_S, "gravity": gravity}))]
+            let mut params = json!({"name": name, "duration": seconds, "fps": STEPS_PER_S, "gravity": gravity});
+            if let Some((joint, index)) = motor {
+                let j = app.session.doc.joint(*joint).ok_or_else(|| tr!("motion.missing_track_joint").to_owned())?;
+                // A turn a minute is 6 degrees a second.
+                let rate = if j.kind.is_angle(*index) { speed * 6.0 } else { *speed };
+                params["drives"] = json!([{"joint": joint, "index": index, "profile": {"type": "linear", "rate": rate}}]);
+            }
+            vec![("motion.simulate_study".into(), params)]
         }
         Mo::Explode { name, scale, .. } => {
             vec![("explode.create".into(), json!({"name": name, "scale": scale})), ("explode.show".into(), json!({ "view": name }))]
@@ -1956,6 +2007,36 @@ mod tests {
         };
         assert!(*playing && tracks.len() == 1);
         assert_eq!(study.as_deref(), Some(studies[0].id.to_string().as_str()));
+    }
+
+    /// A motor picked in Simulate with Gravity turns its joint at the speed given, in rpm.
+    #[test]
+    fn a_motor_turns_its_joint_in_the_simulation() {
+        let mut h = crate::scenario::Harness::new();
+        for (name, corner) in [("Frame", [-50, 10, 0]), ("Bar", [-5, -5, -100])] {
+            h.app.run("component.activate", json!({"component": "root"})).unwrap();
+            h.app.run("component.create", json!({"name": name, "grounded": name == "Frame"})).unwrap();
+            let size = if name == "Frame" { [200, 20, 20] } else { [10, 10, 100] };
+            h.app.run("solid.box", json!({"length": size[0], "width": size[1], "height": size[2], "corner": corner})).unwrap();
+        }
+        let side = |part: &str| json!({"occurrence": part, "point": [0, 0, 0], "z": [0, 1, 0]});
+        h.app.run("joint.create", json!({"type": "revolute", "name": "Hinge", "flip": true, "a": side("Frame"), "b": side("Bar")})).unwrap();
+        let hinge = h.app.session.doc.assembly.joints[0].id;
+        assert_eq!(drivable(&h.app).iter().map(|v| (v.joint, v.index, v.angle)).collect::<Vec<_>>(), vec![(hinge, 0, true)]);
+        h.app.start("motion.simulate_study");
+        h.frames(3);
+        let Some(Kind::Motion(Mo::Simulate { seconds, motor, speed, .. })) = h.app.dialog.as_mut().map(|d| &mut d.kind) else {
+            panic!("no simulation window: {:?}", h.app.status);
+        };
+        (*seconds, *motor, *speed) = (2.0, Some((hinge, 0)), 30.0);
+        h.frames(2);
+        h.step(&json!({"click": {"handle": "dialog:ok"}})).unwrap();
+        h.settle();
+        let studies = &h.app.session.doc.assembly.studies;
+        assert_eq!(studies.len(), 1, "{:?}", h.app.status);
+        let points = &studies[0].keys[0].points;
+        let turned = points[points.len() - 1].1 - points[0].1;
+        assert!((turned.abs() - std::f64::consts::TAU).abs() < 1e-2, "30 rpm for 2 s is one turn, not {turned} rad");
     }
 
     /// How many parts the dialog shows away from where the design has them.
