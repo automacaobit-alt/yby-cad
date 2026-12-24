@@ -804,7 +804,7 @@ fn flat_pdf_reproduces_the_original_p1_a3_sample_bytes() {
     let options =
         PdfOptions { title: Some("A3 sample".into()), output_time: Some(1_800_000_000), layers: false, actual_size: false, text: PdfText::Outlines };
     let bytes = pdf(&sheet, &options);
-    // The Info dictionary names the build ("SolidCraft <version>"), so the pin is every byte before it:
+    // The Info dictionary names the build ("YBY CAD <version>"), so the pin is every byte before it:
     // the header, catalog, page tree, page and content stream. Taken at 0.19.0 as the whole file (1063
     // bytes, SHA-256 0de09bc3...); those 721 bytes were unchanged until strokes took round caps and
     // joins (0.46): the content stream then differs in two lines only, `0 J 0 j 4 M` became `1 J 1 j`,
@@ -813,7 +813,7 @@ fn flat_pdf_reproduces_the_original_p1_a3_sample_bytes() {
     let info = bytes.windows(7).position(|w| w == b"5 0 obj").unwrap();
     assert_eq!(info, 726);
     assert_eq!(format!("{:x}", sha2::Sha256::digest(&bytes[..info])), "244c7249a610d749171ba3b4c1ca00bcdbd5fd7bbc773b460b209b6c96bcf5c8");
-    assert!(text(&bytes[info..]).contains(concat!("/Producer (SolidCraft ", env!("CARGO_PKG_VERSION"), ")")));
+    assert!(text(&bytes[info..]).contains(concat!("/Producer (YBY CAD ", env!("CARGO_PKG_VERSION"), ")")));
     assert_eq!(pdf(&sheet, &options), bytes);
     assert!(check_xref(&bytes).is_ok());
 }
