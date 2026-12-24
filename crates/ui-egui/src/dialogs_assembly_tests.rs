@@ -5244,6 +5244,17 @@ fn joint_dialog_applies_custom_name_or_falls_back_to_type_default() {
         assert_eq!(r["name"], "Rigid Joint1");
     }
 
+    // In Portuguese the joint takes the name the empty box shows
+    {
+        let _portuguese = solidcraft_ui_text::scope("pt-BR");
+        let mut app = two_boxes();
+        app.start("joint.create");
+        let mut d = app.dialog.clone().unwrap();
+        d.pick(&app.session, face_sel(&app.session, Vec3::new(10.0, 10.0, 10.0)).unwrap());
+        d.pick(&app.session, face_sel(&app.session, Vec3::new(40.0, 10.0, 0.0)).unwrap());
+        assert_eq!(apply_commands(&app, &d).unwrap()[0].1["name"], "Junta Rígida 1");
+    }
+
     // 2. Custom name in f.name: reset to fresh boxes so B is at its initial coordinates
     let mut app = two_boxes();
     app.start("joint.create");

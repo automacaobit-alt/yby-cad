@@ -1087,12 +1087,15 @@ fn nearest_pick(own: &[&solidcraft_engine::doc::ModelBody], p: Vec3, edges: bool
     best.map(|(_, sel)| sel)
 }
 
-/// Default name for a new joint based on its type (e.g. "Planar Joint1", "Revolute Joint1").
+/// Default name for a new joint based on its type (e.g. "Planar Joint1", "Revolute Joint1"), in
+/// the user's language.
 pub(crate) fn default_joint_name(doc: &solidcraft_engine::doc::Document, kind: JointKind) -> String {
-    let prefix = format!("{} Joint", kind_label(kind));
-    let names: std::collections::BTreeSet<_> = doc.assembly.joints.iter().map(|j| j.name.as_str()).collect();
-    let number = (1..=doc.assembly.joints.len().saturating_add(1)).find(|n| !names.contains(format!("{prefix}{n}").as_str())).unwrap_or(1);
-    format!("{prefix}{number}")
+    let label = solidcraft_ui_text::tr_label(kind_label(kind));
+    crate::i18n::new_name(
+        &format!("{} Joint", kind_label(kind)),
+        |number| tr!("joint.default_name", kind = label, number = number),
+        |name| doc.assembly.joints.iter().any(|j| j.name == name),
+    )
 }
 
 /// The Edit Joint dialog for a joint (by id). Its two sides show as the Joint dialog's do, each
@@ -4110,7 +4113,11 @@ pub fn commands(app: &SolveApp, k: &Asm, inputs: &[SelInput]) -> Result<Vec<(Str
             let alignment = alignment_params(s, f, inputs)?;
             let kind = TYPES.get(f.kind).copied().unwrap_or("rigid");
             let jk = f.joint_kind();
-            let custom_name = f.name.trim();
+            // A new joint nobody named takes the name the empty box shows; the engine gives its own
+            // English one.
+            let shown_name = default_joint_name(&s.doc, jk);
+            let named = f.editing.is_none() && f.name.trim().is_empty() && !shown_name.starts_with(&format!("{} Joint", kind_label(jk)));
+            let custom_name = if named { shown_name.as_str() } else { f.name.trim() };
             let limits: Vec<Value> =
                 f.limits.iter().take(jk.dofs().len()).map(|(on, lo, hi)| if *on { json!([lo, hi]) } else { Value::Null }).collect();
             if let Some(id) = f.editing {

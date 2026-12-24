@@ -674,6 +674,13 @@ impl LocaleNames for Locale {
 pub fn tr_dyn(text: &str) -> String {
     solidcraft_ui_text::locale().dynamic(text)
 }
+/// The first free default name for something new a dialog makes ("Motion Study1"), written in the
+/// user's language by `write` (its number is what `write` is given). The name is saved with the
+/// design, so a right-to-left language, whose messages come in display order, gets `english`'s.
+pub fn new_name(english: &str, write: impl Fn(&str) -> String, taken: impl Fn(&str) -> bool) -> String {
+    let own = |number: usize| Some(write(&number.to_string())).filter(|name| !solidcraft_ui_text::bidi::has_rtl(name));
+    (1..).map(|number| own(number).unwrap_or_else(|| format!("{english}{number}"))).find(|name| !taken(name)).unwrap_or_default()
+}
 pub fn tr_name(text: &str) -> String {
     solidcraft_ui_text::locale().given_name(text)
 }
@@ -2858,6 +2865,25 @@ mod tests {
         assert_eq!(sr.text("ui.shell"), "Ljuska");
         assert_eq!(sr.text("ui.heading_shell"), "LJUSKA");
         assert_eq!(sr.text("ui.tab_manage"), "Upravljanje");
+    }
+
+    /// What the assembly dialogs make is named in the user's language, and an English interface
+    /// keeps the engine's own names.
+    #[test]
+    fn new_names_are_in_the_users_language() {
+        install();
+        let study = |taken: &[&str]| new_name("Motion Study", |n| tr!("motion.default_name", number = n), |name| taken.contains(&name));
+        {
+            let _english = scope("en");
+            assert_eq!(study(&["Motion Study1"]), "Motion Study2");
+        }
+        {
+            let _portuguese = scope("pt-BR");
+            assert_eq!(study(&[]), "Estudo de movimento 1");
+            assert_eq!(study(&["Estudo de movimento 1"]), "Estudo de movimento 2");
+        }
+        let _hebrew = scope("he");
+        assert_eq!(study(&[]), "Motion Study1");
     }
 
     #[test]

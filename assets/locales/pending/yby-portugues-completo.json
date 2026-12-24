@@ -272,7 +272,7 @@
     "dialog.move_constraint_parallel": "Restrito pela junta \"{joint}\" — Paralela (4 graus de liberdade): move livre e só gira em torno do Z da junta.",
     "dialog.move_constraint_pin_slot": "Restrito pela junta \"{joint}\" — Pino-rasgo (2 graus de liberdade): só desliza no X da junta e gira em torno do Z.",
     "dialog.move_constraint_planar": "Restrito pela junta \"{joint}\" — Planar (3 graus de liberdade): só move no plano XY da junta e gira em torno do Z.",
-    "dialog.move_constraint_revolute": "Restrito pela junta \"{joint}\" — Giratória (1 grau de liberdade): só gira em torno do Z da junta.",
+    "dialog.move_constraint_revolute": "Restrito pela junta \"{joint}\" — Rotacional (1 grau de liberdade): só gira em torno do Z da junta.",
     "dialog.move_constraint_slider": "Restrito pela junta \"{joint}\" — Deslizante (1 grau de liberdade): só desliza no Z da junta.",
     "dialog.move_constraint_zero_dof": "Totalmente restrito (0 graus de liberdade): {reason}. Mova o componente que o prende ou edite a junta.",
     "dialog.move_kept_direction": "Gira em torno da direção salva, passando pelo Pivô, até você escolher outro eixo.",

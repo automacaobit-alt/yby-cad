@@ -627,7 +627,7 @@ impl Mo {
 
 /// The dialog for a motion command.
 pub fn start(app: &SolveApp, id: &str) -> Option<(Kind, Vec<SelInput>)> {
-    let n = |prefix: &str, list: &str| -> String {
+    let n = |english: &str, list: &str, write: fn(&str) -> String| -> String {
         let taken: Vec<String> = app
             .session
             .scratch()
@@ -638,18 +638,24 @@ pub fn start(app: &SolveApp, id: &str) -> Option<(Kind, Vec<SelInput>)> {
             .iter()
             .filter_map(|x| x.get("name").and_then(Value::as_str).map(str::to_string))
             .collect();
-        (1..).map(|k| format!("{prefix}{k}")).find(|c| !taken.contains(c)).unwrap_or_default()
+        crate::i18n::new_name(english, write, |name| taken.iter().any(|t| t == name))
     };
+    let study_name = |number: &str| tr!("motion.default_name", number = number);
     let (mo, inputs) = match id {
-        "contact.create" => {
-            (Mo::ContactSet { name: n("Contact Set", "contact.list"), check: None, edit: false }, vec![SelInput::new("Components", BODIES, true)])
-        }
+        "contact.create" => (
+            Mo::ContactSet {
+                name: n("Contact Set", "contact.list", |number| tr!("contact.default_name", number = number)),
+                check: None,
+                edit: false,
+            },
+            vec![SelInput::new("Components", BODIES, true)],
+        ),
         // (#29458: `contact.edit` needs the set it edits; from the ribbon it opens the list of
         // sets, whose rows run it with their set)
         "contact.edit" => (Mo::ContactSet { name: String::new(), check: None, edit: true }, Vec::new()),
         "motion.study" => (
             Mo::MotionStudy {
-                name: n("Motion Study", "motion.list"),
+                name: n("Motion Study", "motion.list", study_name),
                 study: None,
                 player: false,
                 steps: "100".into(),
@@ -671,13 +677,27 @@ pub fn start(app: &SolveApp, id: &str) -> Option<(Kind, Vec<SelInput>)> {
         "motion.simulate_study" => {
             let up_y = app.cam.up == solidcraft_viewport::UpAxis::Y;
             (
-                Mo::Simulate { name: n("Motion Study", "motion.list"), seconds: 5.0, gravity: usize::from(up_y), motor: None, speed: MOTOR_SPEED },
+                Mo::Simulate {
+                    name: n("Motion Study", "motion.list", study_name),
+                    seconds: 5.0,
+                    gravity: usize::from(up_y),
+                    motor: None,
+                    speed: MOTOR_SPEED,
+                },
                 vec![],
             )
         }
-        "explode.create" => {
-            (Mo::Explode { name: n("Exploded View", "explode.list"), scale: 1.0, preview: None, saved: None, shown: None, error: None }, vec![])
-        }
+        "explode.create" => (
+            Mo::Explode {
+                name: n("Exploded View", "explode.list", |number| tr!("explode.default_name", number = number)),
+                scale: 1.0,
+                preview: None,
+                saved: None,
+                shown: None,
+                error: None,
+            },
+            vec![],
+        ),
         "config.table" | "config.configure" => (Mo::Configurations { new_row: String::new(), error: None, rule_editor: Default::default() }, vec![]),
         _ => return None,
     };
