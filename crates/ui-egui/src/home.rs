@@ -8,6 +8,7 @@ use solidcraft_engine::Session;
 use solidcraft_engine::io::vfs::same_path_text;
 
 use crate::SolveApp;
+use crate::i18n::LocaleNames as _;
 use crate::start_page;
 use crate::ui_kit::{PreviewImage, PreviewShadow, PreviewTextures};
 
@@ -913,7 +914,7 @@ pub fn show(app: &mut SolveApp, ui: &mut egui::Ui) {
         interactive,
         back: Some(start_page::Back {
             template: template!(app, "home.back").into(),
-            document: app.session.doc.name.as_str().into(),
+            document: solidcraft_ui_text::Locale::for_language(&app.preferences.language).given_name(&app.session.doc.name).into(),
             shortcut: "Esc".into(),
             chosen: FileAction::Back,
             // The File view handles Escape above, after its own windows and questions.
