@@ -738,6 +738,19 @@
     "Offset": "Deslocamento",
     "Bodies to ignore": "Corpos a ignorar",
     "Circular edge": "Aresta circular",
-    "Size up to": "Dimensionar até"
+    "Size up to": "Dimensionar até",
+    "prefs.forms": "Formas",
+    "forms.prototype.title": "Formas",
+    "forms.weld.sources": "Formas",
+    "cmd.assemble.begin": "Modo montagem",
+    "cmd.assemble.finish": "Concluir montagem",
+    "cmd.form.prototype.commit": "Concluir forma",
+    "forms.prototype.finish": "Concluir forma",
+    "forms.prototype.symmetry": "Simetria",
+    "ui.drawing_gdt.type.symmetry": "Simetria",
+    "cmd.annotation.begin": "Anotar",
+    "cmd.annotation.finish": "Concluir anotação",
+    "forms.prototype.plane": "Plano",
+    "ui.model_gdt.plane": "Plano"
   }
 }
