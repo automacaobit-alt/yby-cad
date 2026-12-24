@@ -5,6 +5,7 @@
 //! title bar's own menus, and Search commands finds every command.
 
 use serde_json::json;
+use solidcraft_engine::geom::cell::Projection;
 
 use crate::SolveApp;
 use crate::ui_kit::app_bar_items::Preset;
@@ -13,8 +14,11 @@ use crate::ui_kit::app_bar_items::Preset;
 /// hold after a change taken from there.
 pub const NAME: &str = if cfg!(test) { "SolidCraft" } else { "YBY CAD" };
 
-/// The version of the starting screen. Raise it to give everyone a new one, once.
-pub const SCREEN: u32 = 2;
+/// The version of the starting settings. Raise it to give everyone a new one, once.
+pub const SCREEN: u32 = 3;
+
+/// The version whose settings laid out the present screen: from it on, the screen is the person's.
+const LAID_OUT: u32 = 2;
 
 /// The ribbon tabs the starting screen leaves out.
 const HIDDEN_TABS: [&str; 6] = ["SURFACE", "ASSEMBLE", "ANNOTATE", "MANAGE", "SHEET METAL", "WELDMENTS"];
@@ -46,10 +50,16 @@ const BROWSER: &str = "view.browser";
 /// what the person changes afterwards stays.
 pub fn start(app: &mut SolveApp) {
     app.preferences.creative_mode = true;
-    if app.preferences.yby_screen >= SCREEN {
+    let had = app.preferences.yby_screen;
+    if had >= SCREEN {
         return;
     }
     app.preferences.yby_screen = SCREEN;
+    // New drawings are in first angle, as Brazilian drawings usually are.
+    app.preferences.default_projection = Projection::First;
+    if had >= LAID_OUT {
+        return;
+    }
     for tab in HIDDEN_TABS {
         crate::workspace::set_tab_shown(app, tab, false);
     }
@@ -175,5 +185,21 @@ mod tests {
         assert!(crate::workspace::tab_turned_on(&next.app, "SURFACE"));
         assert!(!crate::workspace::tab_turned_on(&next.app, "ANNOTATE"));
         assert!(crate::creative_mode::on(&next.app));
+    }
+
+    /// Settings from the version before get first-angle drawings, once, and keep their screen.
+    #[test]
+    fn new_drawings_start_in_first_angle_and_the_persons_choice_stays() {
+        let mut h = Harness::new();
+        h.app.preferences.yby_screen = LAID_OUT;
+        h.app.preferences.ribbon_tabs_only = false;
+        start(&mut h.app);
+        assert!(!h.app.preferences.ribbon_tabs_only, "the screen is left as it is");
+        h.app.run("solid.box", json!({"length": 40, "width": 30, "height": 10})).unwrap();
+        h.app.run("drawing.create", json!({"standard_views": true})).unwrap();
+        assert_eq!(h.app.session.drawing("test").unwrap().projection, Projection::First);
+        h.app.preferences.default_projection = Projection::Third;
+        start(&mut h.app);
+        assert_eq!(h.app.preferences.default_projection, Projection::Third);
     }
 }
