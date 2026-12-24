@@ -251,7 +251,8 @@ pub fn press(app: &mut SolveApp, proj: &Proj, at: Pos2) {
         return;
     }
     let hits = crate::viewport::pick(app, proj, at);
-    let Some((hit, Some(sel))) = crate::viewport::candidate(app, &hits).map(|(h, s)| (h, Some(s))) else { return };
+    let small = if crate::creative_mode::on(app) { crate::drag_fillet::small_face(app, proj, at, &hits) } else { None };
+    let Some((hit, Some(sel))) = small.or_else(|| crate::viewport::candidate(app, &hits)).map(|(h, s)| (h, Some(s))) else { return };
     let (o, d) = proj.ray(at);
     let (base, normal) = match (&hit, &sel) {
         (Hit::Face { point, .. }, Sel::Face { body, index, .. }) => match planar_face(&app.session, body, *index) {

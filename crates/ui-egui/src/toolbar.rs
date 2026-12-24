@@ -1743,7 +1743,8 @@ pub fn toolbar(app: &mut SolveApp, ui: &mut egui::Ui) {
 }
 
 /// The folded ribbon's tab, clicked: its panels open over the view, as the whole ribbon would
-/// show them, until a command starts (`SolveApp::start` closes it), the pointer leaves them,
+/// show them, until a command starts (`SolveApp::start` closes it), the pointer leaves them (in
+/// Creative Mode: presses outside them),
 /// Escape is pressed or the open tab is clicked again (#10112).
 fn open_ribbon(app: &mut SolveApp, ui: &mut egui::Ui, available: Rect, folded: Rect) {
     let t = Tokens::get();
@@ -1787,7 +1788,13 @@ fn open_ribbon(app: &mut SolveApp, ui: &mut egui::Ui, available: Rect, folded: R
         || app.plugin_menu.open
         || app.viewport.context_menu.is_some()
         || ribbon::dragging(&ctx);
-    let left = ctx.input(|i| i.pointer.latest_pos()).is_none_or(|p| !r.expand(t.space_4).contains(p));
+    let outside = |p: egui::Pos2| !r.expand(t.space_4).contains(p);
+    let left = if crate::creative_mode::on(app) {
+        // A finger leaves no pointer behind when it lifts: the panels stay until a press outside.
+        ctx.input(|i| i.pointer.any_pressed().then(|| i.pointer.interact_pos()).flatten()).is_some_and(outside)
+    } else {
+        ctx.input(|i| i.pointer.latest_pos()).is_none_or(outside)
+    };
     let escape = ctx.input(|i| i.key_pressed(egui::Key::Escape));
     if tab_click == Some(true) || (!busy && (left || escape)) {
         app.ui.ribbon_open = false;

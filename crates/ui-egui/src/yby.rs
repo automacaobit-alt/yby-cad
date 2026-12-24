@@ -1,7 +1,10 @@
 //! What YBY CAD sets up over SolidCraft's own defaults when the app starts: modelling by pulling
-//! is always on, and the screen starts with the few tools that way of working needs. Nothing is
-//! removed: a hidden tab or button comes back from the ribbon's and the title bar's own menus, and
-//! Search commands finds every command.
+//! is always on, and the screen starts empty round the model: the ribbon is one row of tabs whose
+//! tools open on a click, and the Browser, which holds the history too, opens from its button in
+//! the title bar. Nothing is removed: a hidden tab or button comes back from the ribbon's and the
+//! title bar's own menus, and Search commands finds every command.
+
+use serde_json::json;
 
 use crate::SolveApp;
 use crate::ui_kit::app_bar_items::Preset;
@@ -11,16 +14,33 @@ use crate::ui_kit::app_bar_items::Preset;
 pub const NAME: &str = if cfg!(test) { "SolidCraft" } else { "YBY CAD" };
 
 /// The version of the starting screen. Raise it to give everyone a new one, once.
-pub const SCREEN: u32 = 1;
+pub const SCREEN: u32 = 2;
 
 /// The ribbon tabs the starting screen leaves out.
 const HIDDEN_TABS: [&str; 6] = ["SURFACE", "ASSEMBLE", "ANNOTATE", "MANAGE", "SHEET METAL", "WELDMENTS"];
 
 /// The buttons of the ribbon panels that differ from SolidCraft's.
-const PANELS: [(&str, &[&str]); 2] = [
+const PANELS: [(&str, &[&str]); 3] = [
     ("DESIGN/MODEL/CONFIGURE", &["parameters.change"]),
-    ("DESIGN/MODEL/MODIFY", &["solid.fillet", "solid.chamfer", "solid.shell", "solid.press_pull", "solid.combine"]),
+    ("DESIGN/MODEL/CONSTRUCT", &[]),
+    ("DESIGN/MODEL/MODIFY", &["solid.fillet", "solid.shell", "solid.combine"]),
 ];
+
+/// The MODIFY buttons of the first starting screen, replaced where they were left as they came.
+const FIRST_MODIFY: [&str; 5] = ["solid.fillet", "solid.chamfer", "solid.shell", "solid.press_pull", "solid.combine"];
+
+/// The buttons under the model: fit, home and how the model is drawn. The pointer and the wheel
+/// turn, move and zoom the view.
+const VIEW_BUTTONS: [&str; 4] = ["fit", "home", "separator", "visual_style"];
+
+/// How much larger than SolidCraft's the controls and texts are, for a finger or a pen.
+const SCALE: f32 = 1.15;
+
+/// The logo's orange, as the hue and vividness of the light and dark themes' accent.
+const ACCENT: (f32, f32) = (55.0, 85.0);
+
+/// The command of the title bar's Browser button.
+const BROWSER: &str = "view.browser";
 
 /// Set the app up once its saved settings are read. The starting screen is applied one time, so
 /// what the person changes afterwards stays.
@@ -37,7 +57,32 @@ pub fn start(app: &mut SolveApp) {
     crate::app_bar_custom::preset(app, Preset::Compact);
     for (panel, ids) in PANELS {
         // A panel the person already arranged is left as it is.
-        app.toolbar_custom.panels.entry(panel.to_string()).or_insert_with(|| ids.iter().map(ToString::to_string).collect());
+        let kept = app.toolbar_custom.panels.get(panel).is_some_and(|now| !now.iter().eq(FIRST_MODIFY.iter()));
+        if !kept {
+            app.toolbar_custom.panels.insert(panel.to_string(), ids.iter().map(ToString::to_string).collect());
+        }
+    }
+    empty_screen(app);
+}
+
+/// The tools, the Browser and the history out of the way until they are asked for, with larger
+/// controls in the logo's colour. A size, a bar or a colour the person chose is kept.
+fn empty_screen(app: &mut SolveApp) {
+    app.preferences.ribbon_tabs_only = true;
+    app.preferences.history_in_browser = true;
+    app.ui.show_browser = false;
+    crate::browser::close_shared_panel(app, "browser");
+    crate::app_bar_custom::add_command_before(app, BROWSER, "home");
+    if (app.preferences.ui_scale - 1.0).abs() < 1e-3 {
+        app.preferences.ui_scale = SCALE;
+    }
+    let bar = crate::navigation_bar::NavigationBar::default();
+    if app.preferences.navigation_bar == bar {
+        app.preferences.navigation_bar.slots = VIEW_BUTTONS.iter().map(ToString::to_string).collect();
+    }
+    for theme in ["light", "dark"] {
+        let options = app.preferences.theme_options.entry(theme.to_string()).or_default();
+        options.entry("accent".into()).or_insert_with(|| json!({"hue": ACCENT.0, "vividness": ACCENT.1}));
     }
 }
 
@@ -55,6 +100,43 @@ mod tests {
         for (panel, ids) in PANELS {
             assert!(ids.iter().all(|id| solidcraft_engine::find_command(id).is_some()), "{panel}: {ids:?}");
         }
+    }
+
+    #[test]
+    fn the_first_start_leaves_the_model_alone_on_screen_and_a_button_brings_the_browser() {
+        let mut h = Harness::new();
+        start(&mut h.app);
+        h.settle();
+        assert!(h.app.preferences.ribbon_tabs_only && h.app.preferences.history_in_browser);
+        assert!(!crate::browser::panel_open(&h.app), "the Browser waits for its button");
+        assert!(VIEW_BUTTONS.iter().all(|id| *id == "separator" || crate::navigation_bar::find(id).is_some()));
+        let bar = &h.app.toolbar_custom.app_bar.items;
+        let at = |id: &str| bar.iter().position(|item| item.id == id && item.shown);
+        let button = at("quick:view.browser").expect("the Browser's button");
+        assert!(at("home").is_some_and(|home| button < home), "beside Home: {bar:?}");
+        h.app.start(BROWSER);
+        h.settle();
+        assert!(crate::browser::panel_open(&h.app), "the button opens it");
+        h.app.start(BROWSER);
+        h.settle();
+        assert!(!crate::browser::panel_open(&h.app), "and closes it");
+    }
+
+    #[test]
+    fn a_screen_from_the_first_version_gets_the_new_one_and_keeps_what_was_chosen() {
+        let mut h = Harness::new();
+        h.app.preferences.yby_screen = 1;
+        h.app.preferences.ui_scale = 1.4;
+        h.app.preferences.theme_options.entry("dark".into()).or_default().insert("accent".into(), json!({"hue": 200.0, "vividness": 50.0}));
+        let panels = &mut h.app.toolbar_custom.panels;
+        panels.insert("DESIGN/MODEL/MODIFY".into(), FIRST_MODIFY.iter().map(ToString::to_string).collect());
+        panels.insert("DESIGN/MODEL/CONSTRUCT".into(), vec!["construct.plane.offset".into()]);
+        start(&mut h.app);
+        assert_eq!(h.app.preferences.yby_screen, SCREEN);
+        assert_eq!(h.app.preferences.ui_scale, 1.4);
+        assert_eq!(h.app.preferences.theme_options["dark"]["accent"]["hue"], 200.0);
+        assert_eq!(h.app.toolbar_custom.panels["DESIGN/MODEL/MODIFY"], ["solid.fillet", "solid.shell", "solid.combine"]);
+        assert_eq!(h.app.toolbar_custom.panels["DESIGN/MODEL/CONSTRUCT"], ["construct.plane.offset"]);
     }
 
     #[test]

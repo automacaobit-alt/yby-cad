@@ -99,6 +99,17 @@ pub(crate) fn preset(app: &mut SolveApp, value: Preset) {
     let defaults = defaults(app);
     app.toolbar_custom.app_bar.set_preset(value, &defaults);
 }
+/// Put command `id`'s button on the bar, before the item `before` of its start.
+pub(crate) fn add_command_before(app: &mut SolveApp, id: &str, before: &str) {
+    if let Err(e) = crate::toolbar_custom::quick_add(app, id) {
+        app.set_status(e, true);
+        return;
+    }
+    let defaults = defaults(app);
+    let item = format!("quick:{id}");
+    app.toolbar_custom.app_bar.move_before(&item, Zone::Start, Some(before), &defaults);
+    app.toolbar_custom.app_bar.set_shown(&item, true, &defaults);
+}
 pub(crate) fn add(app: &mut SolveApp, id: &str) {
     if matches!(id, "separator" | "space") {
         let defaults = defaults(app);

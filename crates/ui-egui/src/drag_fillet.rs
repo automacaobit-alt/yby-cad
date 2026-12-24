@@ -36,6 +36,9 @@ const PARALLEL: f32 = 0.14;
 /// How far from the press, on screen, an edge may be and still be grabbed: the pick's own band
 /// is narrow, and a face or a corner beside the edge would otherwise take the press.
 const REACH_PX: [f32; 2] = [4.0, 9.0];
+/// How much of a small face's size on screen the band of each of its edges may take, so that half
+/// of it is left to pull the face ([`small_face`]).
+const EDGE_SHARE: f32 = 0.25;
 
 /// Dragging square to an edge on screen, where its way out of the material shows along it or
 /// nearly so.
@@ -103,11 +106,40 @@ fn edge_near(app: &SolveApp, proj: &Proj, at: Pos2) -> Option<(Hit, Sel)> {
     })
 }
 
+/// The face pressed at `at` when it is so small on screen that the bands of its edges cover it, and
+/// the press is nearer its middle than any of them: the press is then the face's, to pull. `None`
+/// for a larger face, close to an edge, or while an edge of the body is selected (the press is
+/// then for that edge). Only sizes on screen are compared.
+pub(crate) fn small_face(app: &SolveApp, proj: &Proj, at: Pos2, hits: &[Hit]) -> Option<(Hit, Sel)> {
+    let (hit, sel) = crate::viewport::candidates(app, hits).into_iter().find(|(h, s)| matches!((h, s), (Hit::Face { .. }, Sel::Face { .. })))?;
+    let Hit::Face { body, index, .. } = &hit else { return None };
+    if app.session.selection.iter().any(|s| matches!(s, Sel::Edge { body: b, .. } if b == body)) {
+        return None;
+    }
+    let st = crate::open_meshing::session_world(&app.session);
+    let mesh = st.body(body)?.mesh();
+    let mut seen = egui::Rect::NOTHING;
+    let mut nearest = f32::INFINITY;
+    for edge in mesh.face_edges(u32::try_from(*index).ok()?) {
+        let line: Vec<Pos2> = mesh.edges.get(edge)?.iter().filter_map(|p| proj.to_screen(*p)).collect();
+        for w in line.windows(2) {
+            seen.extend_with(w[0]);
+            seen.extend_with(w[1]);
+            nearest = nearest.min(crate::viewport::seg_dist(at, w[0], w[1]));
+        }
+    }
+    let room = seen.width().min(seen.height()) * EDGE_SHARE;
+    (seen.is_positive() && room < REACH_PX[1] && nearest > room).then_some((hit, sel))
+}
+
 /// Note a press at `at` when Creative Mode is on and it is on or near a body edge. The edge wins
 /// over a face pull from the same press.
 pub fn press(app: &mut SolveApp, proj: &Proj, at: Pos2) {
     app.viewport.drag_fillet.gesture = None;
     if !crate::creative_mode::on(app) || app.dialog.is_some() {
+        return;
+    }
+    if small_face(app, proj, at, &crate::viewport::pick(app, proj, at)).is_some() {
         return;
     }
     let Some((Hit::Edge { body, index, point, .. }, sel)) = edge_near(app, proj, at) else { return };

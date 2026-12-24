@@ -295,9 +295,6 @@ fn icon_button_with_state(
     response.backing_on_hover_text(solidcraft_ui_text::tr_label(label))
 }
 
-/// The pale tile behind artwork buttons on a dark card (the light theme's icon backdrop).
-const ARTWORK_TILE: egui::Color32 = Tokens::light().nav_hover;
-
 /// An icon button that paints the icon's own palette artwork (outlines, shaded faces and accent),
 /// dimmed when disabled. The label is its tooltip and accessible name. The artwork always uses
 /// the light look. On a dark card each icon sits on a pale tile, so its ink outlines and ghost
@@ -309,14 +306,14 @@ fn artwork_button(ui: &mut Ui, rect: egui::Rect, icon: &str, label: &str, enable
     let lit = response.hovered() || response.has_focus();
     if ui.visuals().dark_mode {
         let tile = rect.shrink(t.space_2);
-        ui.painter().rect_filled(tile, t.control_radius, ARTWORK_TILE.gamma_multiply(opacity));
+        ui.painter().rect_filled(tile, t.control_radius, t.control_fill.gamma_multiply(opacity));
         if lit {
             ui.painter().rect_stroke(tile, t.control_radius, egui::Stroke::new(2.0, t.accent), egui::StrokeKind::Outside);
         }
     } else if lit {
         ui.painter().rect_filled(rect, t.control_radius, t.hover);
     }
-    crate::icons::paint_on(ui.painter(), rect.shrink(t.space_4), icon, Some(false), opacity);
+    crate::icons::paint_icon(ui.painter(), rect.shrink(t.space_4), icon, opacity);
     response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, ui.is_enabled(), solidcraft_ui_text::tr_label(label)));
     pointer_on_hover(ui, &response);
     response.backing_on_hover_text(solidcraft_ui_text::tr_label(label))

@@ -76,7 +76,7 @@ pub(crate) fn pill_items(app: &SolveApp) -> Vec<Item> {
 /// What the name chip says: the body the selection is on, or how many things are selected.
 fn selection_name(app: &SolveApp) -> String {
     match app.session.selection.as_slice() {
-        [Sel::Face { body, .. } | Sel::Edge { body, .. } | Sel::Vertex { body, .. }] | [Sel::Body { name: body }] => body.clone(),
+        [Sel::Face { body, .. } | Sel::Edge { body, .. } | Sel::Vertex { body, .. }] | [Sel::Body { name: body }] => crate::i18n::tr_name(body),
         many => app.tr("creative_mode.selected_count").replace("{count}", &many.len().to_string()),
     }
 }
@@ -252,5 +252,56 @@ mod tests {
         h.app.preferences.creative_mode = true;
         h.app.run("select.clear", json!({})).unwrap();
         assert!(!wanted(&h.app));
+    }
+
+    /// A 3 mm cube beside a 300 mm plate: its faces are a few points wide on screen, inside the
+    /// reach of their own edges. Its middle pulls the face; an edge of the plate is still an edge.
+    #[test]
+    fn the_middle_of_a_face_that_is_small_on_screen_pulls_the_face_not_an_edge() {
+        let mut h = Harness::new();
+        h.app.preferences.creative_mode = true;
+        h.app.run("solid.box", json!({"length": 300, "width": 300, "height": 5, "corner": [0, 0, 0]})).unwrap();
+        h.app.run("solid.box", json!({"length": 5, "width": 5, "height": 5, "corner": [-40, 100, 0], "operation": "new_body"})).unwrap();
+        for view in ["top", "fit"] {
+            h.step(&json!({"call": "ui.view", "params": {"view": view}})).unwrap();
+        }
+        h.settle();
+        let proj = crate::viewport::projection(&h.app, h.app.viewport.rect.unwrap());
+        let on_screen = |x: f64, y: f64| proj.to_screen(cad_values::Vec3::new(x, y, 5.0)).unwrap();
+        let small = |h: &Harness, at: egui::Pos2| {
+            let hits = crate::viewport::pick(&h.app, &proj, at);
+            crate::drag_fillet::small_face(&h.app, &proj, at, &hits).map(|(_, sel)| sel)
+        };
+        let width = on_screen(-35.0, 100.0).x - on_screen(-40.0, 100.0).x;
+        assert!(width > 4.0 && width < 36.0, "the cube is small on screen: {width}");
+        assert!(matches!(small(&h, on_screen(-37.5, 102.5)), Some(Sel::Face { body, .. }) if body == "Body2"), "its middle is the face");
+        assert_eq!(small(&h, on_screen(-40.0, 102.5)), None, "its side is an edge");
+        assert_eq!(small(&h, on_screen(1.0, 150.0)), None, "a large face keeps its edges' whole reach");
+    }
+
+    #[test]
+    fn the_chip_names_the_body_as_the_browser_does() {
+        let mut h = boxed();
+        h.app.run("select.set", json!({"items": [{"type": "body", "name": "Body1"}]})).unwrap();
+        assert_eq!(selection_name(&h.app), crate::i18n::tr_name("Body1"));
+    }
+
+    /// The tools of a one-row ribbon wait for a press elsewhere: a finger that lifts leaves no
+    /// pointer over them.
+    #[test]
+    fn the_open_tools_stay_when_the_pointer_leaves_and_close_on_a_press_outside() {
+        let mut h = boxed();
+        h.app.preferences.creative_mode = true;
+        h.app.preferences.ribbon_tabs_only = true;
+        h.frames(3);
+        h.app.ui.ribbon_open = true;
+        h.frames(3);
+        let below = h.app.viewport.rect.unwrap().center_bottom() - egui::vec2(0.0, 60.0);
+        h.step(&json!({"move": [below.x, below.y]})).unwrap();
+        h.frames(3);
+        assert!(h.app.ui.ribbon_open, "still open with the pointer elsewhere");
+        h.step(&json!({"click": [below.x, below.y]})).unwrap();
+        h.frames(3);
+        assert!(!h.app.ui.ribbon_open, "a press on the view closes them");
     }
 }
