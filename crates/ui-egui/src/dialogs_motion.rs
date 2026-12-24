@@ -164,6 +164,9 @@ pub enum Mo {
         name: String,
         /// Editing this study (its id).
         study: Option<String>,
+        /// Only the playback shows, in a small card beside the mechanism it plays, until Edit
+        /// Study asks for the rest.
+        player: bool,
         steps: String,
         tracks: Vec<Track>,
         configs: Vec<solidcraft_engine::doc::motion::StudyConfigKey>,
@@ -616,7 +619,7 @@ impl Mo {
     pub fn shows_table(&self) -> bool {
         match self {
             Mo::Configurations { .. } => true,
-            Mo::MotionStudy { tracks, configs, params, .. } => !(tracks.is_empty() && configs.is_empty() && params.is_empty()),
+            Mo::MotionStudy { player, tracks, configs, params, .. } => !*player && !(tracks.is_empty() && configs.is_empty() && params.is_empty()),
             _ => false,
         }
     }
@@ -648,6 +651,7 @@ pub fn start(app: &SolveApp, id: &str) -> Option<(Kind, Vec<SelInput>)> {
             Mo::MotionStudy {
                 name: n("Motion Study", "motion.list"),
                 study: None,
+                player: false,
                 steps: "100".into(),
                 tracks: Vec::new(),
                 configs: Vec::new(),
@@ -662,12 +666,7 @@ pub fn start(app: &SolveApp, id: &str) -> Option<(Kind, Vec<SelInput>)> {
                 analysis: Box::default(),
                 preview: Box::default(),
             },
-            // A point to plot, and the parts to check for collisions (each optional).
-            vec![
-                SelInput::new("Point", crate::dialogs_assembly::SNAPS, false),
-                SelInput::new("Components", BODIES, true),
-                SelInput::new("Against", BODIES, true),
-            ],
+            study_inputs(),
         ),
         "motion.simulate_study" => {
             let up_y = app.cam.up == solidcraft_viewport::UpAxis::Y;
@@ -683,6 +682,15 @@ pub fn start(app: &SolveApp, id: &str) -> Option<(Kind, Vec<SelInput>)> {
         _ => return None,
     };
     Some((Kind::Motion(mo), inputs))
+}
+
+/// Motion Study's selections: a point to plot, and the parts to check for collisions (each optional).
+fn study_inputs() -> Vec<SelInput> {
+    vec![
+        SelInput::new("Point", crate::dialogs_assembly::SNAPS, false),
+        SelInput::new("Components", BODIES, true),
+        SelInput::new("Against", BODIES, true),
+    ]
 }
 
 // ---- pure mappings (tested) ----
@@ -1034,11 +1042,13 @@ pub fn closed(app: &mut SolveApp, d: &mut Dialog, applied: bool) {
 fn play_newest(app: &mut SolveApp) {
     let Some(id) = app.session.doc.assembly.studies.last().map(|m| m.id) else { return };
     app.start("motion.study");
-    let Some(Kind::Motion(k)) = app.dialog.as_mut().map(|d| &mut d.kind) else { return };
+    let Some(d) = app.dialog.as_mut() else { return };
+    let Kind::Motion(k) = &mut d.kind else { return };
     match preset(&app.session, k, &json!({ "study": id })) {
         Ok(()) => {
-            if let Mo::MotionStudy { playing, .. } = k {
-                *playing = true;
+            if let Mo::MotionStudy { player, playing, .. } = k {
+                (*player, *playing) = (true, true);
+                d.inputs.clear();
             }
         }
         Err(e) => app.set_status(e, true),
@@ -1359,7 +1369,7 @@ pub fn window_rows(app: &mut SolveApp, ui: &mut egui::Ui, k: &mut Mo) {
 }
 
 /// The dialog's rows; true when Enter was pressed in a value.
-pub fn rows(app: &mut SolveApp, host: &mut impl ToolBody, k: &mut Mo, inputs: &mut [SelInput]) -> bool {
+pub fn rows(app: &mut SolveApp, host: &mut impl ToolBody, k: &mut Mo, inputs: &mut Vec<SelInput>) -> bool {
     let mut enter = false;
     match k {
         Mo::ContactSet { name, check, edit } => {
@@ -1513,10 +1523,11 @@ pub fn rows(app: &mut SolveApp, host: &mut impl ToolBody, k: &mut Mo, inputs: &m
 }
 
 /// The Motion Study rows; true when Enter was pressed in a value.
-fn motion_study_rows(app: &mut SolveApp, host: &mut impl ToolBody, k: &mut Mo, inputs: &mut [SelInput]) -> bool {
+fn motion_study_rows(app: &mut SolveApp, host: &mut impl ToolBody, k: &mut Mo, inputs: &mut Vec<SelInput>) -> bool {
     let Mo::MotionStudy {
         name,
         study,
+        player,
         steps,
         tracks,
         configs,
@@ -1538,7 +1549,7 @@ fn motion_study_rows(app: &mut SolveApp, host: &mut impl ToolBody, k: &mut Mo, i
     // An existing study opens to edit (and to chart); New makes another from these keys.
     // By id: two studies may share a name.
     let studies: Vec<(String, String)> = app.session.doc.assembly.studies.iter().map(|m| (m.id.to_string(), m.name.clone())).collect();
-    if !studies.is_empty() {
+    if !*player && !studies.is_empty() {
         let labels: Vec<&str> = std::iter::once("New study").chain(studies.iter().map(|(_, n)| n.as_str())).collect();
         let was = study.as_ref().and_then(|id| studies.iter().position(|(x, _)| x == id)).map_or(0, |i| i + 1);
         let mut pick = was;
@@ -1563,7 +1574,9 @@ fn motion_study_rows(app: &mut SolveApp, host: &mut impl ToolBody, k: &mut Mo, i
             }
         }
     }
-    enter |= host.show([Field::text("ms_name", "Name", name, ""), Field::expr("ms_steps", "Steps", steps, "")]);
+    if !*player {
+        enter |= host.show([Field::text("ms_name", "Name", name, ""), Field::expr("ms_steps", "Steps", steps, "")]);
+    }
     let total = steps.trim().parse::<u32>().unwrap_or(100).clamp(1, 100_000);
     let moving = joints_moving(app);
     if moving.is_empty() {
@@ -1618,14 +1631,17 @@ fn motion_study_rows(app: &mut SolveApp, host: &mut impl ToolBody, k: &mut Mo, i
         host.request_frame_after(std::time::Duration::ZERO);
     }
     // The chart and the collision check, by the timeline.
-    let (study_now, generation) = study_params_now(&app.session, name, study.as_deref(), steps, tracks, configs, model_params);
-    plot::rows(app, host, analysis, (&study_now, generation), step, playing, total, inputs);
+    if !*player {
+        let (study_now, generation) = study_params_now(&app.session, name, study.as_deref(), steps, tracks, configs, model_params);
+        plot::rows(app, host, analysis, (&study_now, generation), step, playing, total, inputs);
+    }
     // Each keyed joint value owns a track card and its strip of keyframes.
     let now = step.round() as u32;
     let mut remove: Option<usize> = None;
     let mut joint_names: Vec<_> = moving.iter().map(|(_, name, _)| *name).collect();
     joint_names.push(tr!("motion.missing_track_joint"));
-    for (ti, tr) in tracks.iter_mut().enumerate() {
+    let cards = if *player { 0 } else { tracks.len() };
+    for (ti, tr) in tracks.iter_mut().enumerate().take(cards) {
         let before = moving.iter().position(|(id, _, _)| *id == tr.joint).unwrap_or(moving.len());
         let mut pos = before;
         let dofs = moving.get(before).map_or(&[][..], |(_, _, kind)| kind.dofs());
@@ -1682,12 +1698,19 @@ fn motion_study_rows(app: &mut SolveApp, host: &mut impl ToolBody, k: &mut Mo, i
     }
     let mut add_track = false;
     let mut export = false;
-    host.show([
-        Field::action("ms_add_track", "Add Key", !moving.is_empty(), &mut add_track)
-            .with_help(solidcraft_ui_text::tr_label("Key a joint's value at this step")),
-        Field::action("ms_export_animation", "Export Animation…", true, &mut export)
-            .with_help(solidcraft_ui_text::tr_label("Save the study as an animated GIF, seen as the viewport shows it")),
-    ]);
+    let mut edit = false;
+    if *player {
+        host.show([Field::action("ms_edit_study", tr!("ui.motion_edit_study"), true, &mut edit)]);
+    } else {
+        host.show([Field::action("ms_add_track", "Add Key", !moving.is_empty(), &mut add_track)
+            .with_help(solidcraft_ui_text::tr_label("Key a joint's value at this step"))]);
+    }
+    if edit {
+        *player = false;
+        *inputs = study_inputs();
+    }
+    host.show([Field::action("ms_export_animation", "Export Animation…", true, &mut export)
+        .with_help(solidcraft_ui_text::tr_label("Save the study as an animated GIF, seen as the viewport shows it"))]);
     if add_track && let Some((ji, _, kind)) = moving.first() {
         let unit = if kind.is_angle(0) { "deg" } else { crate::length_input::unit(&app.session.doc) };
         tracks.push(Track {
@@ -2007,6 +2030,18 @@ mod tests {
         };
         assert!(*playing && tracks.len() == 1);
         assert_eq!(study.as_deref(), Some(studies[0].id.to_string().as_str()));
+        // Only the playback, in a small card that leaves the mechanism in sight; Edit Study brings
+        // the rest.
+        let card = |h: &crate::scenario::Harness| {
+            let d = h.app.dialog.as_ref().expect("the study is open");
+            (crate::dialogs::card_width(d), d.inputs.len())
+        };
+        let (small, picks) = card(&h);
+        assert_eq!(picks, 0);
+        h.step(&json!({"click": {"handle": "dialog:action:ms_edit_study"}})).unwrap();
+        h.frames(2);
+        let (wide, picks) = card(&h);
+        assert!(wide > 2.0 * small && picks == 3, "{small} to {wide}, {picks} picks");
     }
 
     /// A motor picked in Simulate with Gravity turns its joint at the speed given, in rpm.
@@ -2302,6 +2337,7 @@ mod tests {
                 Mo::MotionStudy {
                     name: "S".into(),
                     study: None,
+                    player: false,
                     steps: "10".into(),
                     tracks: vec![],
                     configs: vec![],
