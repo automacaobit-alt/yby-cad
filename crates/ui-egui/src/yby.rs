@@ -138,6 +138,7 @@ mod tests {
         h.settle();
         assert!(h.app.panel_runtime().is_some() && !crate::browser::panel_open(&h.app));
         h.app.start(BROWSER);
+        h.settle();
         h.app.disable_panel_runtime().unwrap();
         start(&mut h.app);
         h.settle();

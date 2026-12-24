@@ -1484,13 +1484,19 @@ impl crate::SolveApp {
 pub(crate) fn ensure_production(app: &mut crate::SolveApp) -> PanelResult<()> {
     if app.panel_runtime.is_none() {
         super::production::enable_production(app)?;
-        // The saved layout is only read here, after the starting screen was set up.
-        if std::mem::take(&mut app.browser_starts_closed) {
-            app.ui.show_browser = false;
-            crate::browser::close_shared_panel(app, "browser");
-        }
     }
     Ok(())
+}
+
+/// The starting screen asked for a closed Browser before the panels' saved layout was read: it
+/// closes once that layout is back, as no panel can be changed before.
+fn close_browser_after_restore(app: &mut crate::SolveApp) {
+    let restored = |integration: &AppPanelRuntime| integration.preferences.as_ref().is_none_or(|state| state.pending.is_none());
+    if app.browser_starts_closed && app.panel_runtime.as_ref().is_some_and(restored) {
+        app.browser_starts_closed = false;
+        app.ui.show_browser = false;
+        crate::browser::close_shared_panel(app, "browser");
+    }
 }
 
 /// A window from the bottom strip stays taller than wide (at least 4:3), so its
@@ -1599,6 +1605,7 @@ pub(crate) fn tick_app(app: &mut crate::SolveApp, ctx: &egui::Context) {
             integration.last_error = result.err();
         }
     }
+    close_browser_after_restore(app);
     if app.panel_runtime.as_ref().is_some_and(|integration| {
         integration.preferences.as_ref().is_some_and(|state| {
             // Startup bounds can change. A pending restore that needs more space will retry;
