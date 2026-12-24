@@ -84,6 +84,17 @@ pub fn start(app: &mut SolveApp) {
     empty_screen(app);
 }
 
+/// On a phone or a tablet, where a finger is the main pointer: fingers turn, move and zoom the
+/// view, unless the person chose otherwise. Call it after [`start`].
+pub fn start_touch(app: &mut SolveApp) {
+    if app.preferences.touchscreen_navigation_set_by_user {
+        return;
+    }
+    app.preferences.touchscreen_navigation = true;
+    // Not a change the person made.
+    app.touch_nav_seen = Some(true);
+}
+
 /// The tools, the Browser and the history out of the way until they are asked for, with larger
 /// controls in the logo's colour. A size, a bar or a colour the person chose is kept.
 fn empty_screen(app: &mut SolveApp) {
@@ -143,6 +154,21 @@ mod tests {
         h.app.start(BROWSER);
         h.settle();
         assert!(!crate::browser::panel_open(&h.app), "and closes it");
+    }
+
+    #[test]
+    fn fingers_move_the_view_on_a_touchscreen_unless_the_person_turned_that_off() {
+        let mut h = Harness::new();
+        start(&mut h.app);
+        assert!(!h.app.preferences.touchscreen_navigation, "a PC starts without it");
+        start_touch(&mut h.app);
+        h.settle();
+        assert!(h.app.preferences.touchscreen_navigation);
+        assert!(!h.app.preferences.touchscreen_navigation_set_by_user, "it is not the person's choice");
+        h.app.preferences.touchscreen_navigation = false;
+        h.app.preferences.touchscreen_navigation_set_by_user = true;
+        start_touch(&mut h.app);
+        assert!(!h.app.preferences.touchscreen_navigation, "their choice stays");
     }
 
     /// The panels' saved layout is read after `start`, and has the Browser open.

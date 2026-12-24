@@ -8,7 +8,7 @@ on:
       tarefa:
         description: O que fazer
         type: choice
-        options: [testes, programa, os dois, arquivos, instalador]
+        options: [testes, programa, os dois, arquivos, instalador, navegador]
         default: testes
       testes:
         description: Quais testes rodar
@@ -279,6 +279,51 @@ jobs:
             ~/.cargo/registry/cache
             ~/.cargo/git/db
           key: programa-${{ runner.os }}-${{ github.run_id }}-${{ github.run_attempt }}
+
+  # A versao que abre no navegador do celular ou do tablet (etapa 8a). So compila: nao publica nada.
+  navegador:
+    name: Versao de navegador
+    if: inputs.tarefa == 'navegador'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 350
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Abrir espaco e memoria
+        run: |
+          sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc /usr/local/.ghcup /opt/hostedtoolcache /usr/share/swift
+          sudo swapoff -a || true
+          sudo fallocate -l 16G /swap-yby && sudo chmod 600 /swap-yby
+          sudo mkswap /swap-yby && sudo swapon /swap-yby
+          df -h / ; free -h ; nproc
+      - name: Instalar o trunk
+        env:
+          TRUNK_VERSION: v0.21.14
+          TRUNK_SHA256: f2b4680cd239693a646a2795e4633c625328d7b2a044fbe749fa3a2fe9e7036b
+        run: |
+          mkdir -p "$HOME/.local/bin"
+          archive="$RUNNER_TEMP/trunk.tar.gz"
+          curl -fsSL --retry 5 --retry-all-errors --retry-delay 3 -o "$archive" "https://github.com/trunk-rs/trunk/releases/download/${TRUNK_VERSION}/trunk-x86_64-unknown-linux-gnu.tar.gz"
+          echo "$TRUNK_SHA256  $archive" | sha256sum -c -
+          tar -xzf "$archive" -C "$HOME/.local/bin"
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+      - name: Compilar a versao de navegador
+        working-directory: apps/solidcraft-web
+        env:
+          CARGO_BUILD_JOBS: "3"
+        run: >-
+          nice -n 19 trunk build --release --public-url ./ --no-default-features
+          --features profile,mesh-convert,cadir,solidcore
+      - name: Mostrar os tamanhos
+        run: du -sh dist/web && find dist/web -name '*.wasm' -exec ls -l {} + && find dist/web -name '*_bg.wasm' -exec sh -c 'gzip -c "$1" | wc -c' _ {} \;
+      - name: Entregar a versao de navegador
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: YBY-CAD-navegador
+          path: dist/web
+          if-no-files-found: error
+          retention-days: 3
+      - name: Testar se abre (Chrome sem tela)
+        run: cargo xtask web-api-test --smoke --site dist/web
 
   # Com a tarefa "instalador", usa o programa da ultima compilacao, sem compilar de novo.
   instalador:

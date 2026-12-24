@@ -1,7 +1,7 @@
 {
-  "name": "SolidCraft",
-  "short_name": "SolidCraft",
-  "description": "Open-source parametric CAD built in Rust.",
+  "name": "YBY CAD",
+  "short_name": "YBY CAD",
+  "description": "CAD paramétrico: puxe as faces e o histórico guarda cada passo.",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",

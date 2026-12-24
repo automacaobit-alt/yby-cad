@@ -1891,6 +1891,11 @@ mod web {
                         if launch.persists() && let Some(p) = cc.storage.and_then(|s| solidcraft_ui_egui::prefs::stored(|k| s.get_string(&crate::channel::key(k)))) {
                             app.load_prefs(&p);
                         }
+                        solidcraft_ui_egui::yby::start(&mut app);
+                        // A phone or a tablet: its main pointer is a finger.
+                        if window.match_media("(pointer: coarse)").ok().flatten().is_some_and(|m| m.matches()) {
+                            solidcraft_ui_egui::yby::start_touch(&mut app);
+                        }
                         // Before any design opens: it may get its remembered views back (#23271).
                         if launch.persists() {
                             let saved = window.local_storage().ok().flatten().and_then(|s| s.get_item(&crate::view_memory_key()).ok().flatten());

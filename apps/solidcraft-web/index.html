@@ -1,26 +1,18 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="pt-BR">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no">
   <title>YBY CAD</title>
-  <meta name="description" content="Open-source parametric CAD built in Rust. Desktop, browser, and MCP for AI agents.">
+  <meta name="description" content="CAD paramétrico: puxe as faces e o histórico guarda cada passo.">
   <meta name="robots" content="noindex">
-  <link rel="canonical" href="https://solidcraft.io/">
   <meta property="og:type" content="website">
   <meta property="og:site_name" content="YBY CAD">
-  <meta property="og:title" content="YBY CAD: try it in your browser">
-  <meta property="og:description" content="Open-source parametric CAD built in Rust. Desktop, browser, and MCP for AI agents.">
-  <meta property="og:url" content="https://app.solidcraft.io/">
-  <meta property="og:image" content="https://docs.solidcraft.io/og.png">
-  <meta property="og:image:width" content="1280">
-  <meta property="og:image:height" content="640">
-  <meta property="og:image:alt" content="YBY CAD: open-source parametric CAD built in Rust">
+  <meta property="og:title" content="YBY CAD">
+  <meta property="og:description" content="CAD paramétrico: puxe as faces e o histórico guarda cada passo.">
   <meta name="twitter:card" content="summary_large_image">
-  <meta name="twitter:title" content="YBY CAD: try it in your browser">
-  <meta name="twitter:description" content="Open-source parametric CAD built in Rust. Desktop, browser, and MCP for AI agents.">
-  <meta name="twitter:image" content="https://docs.solidcraft.io/og.png">
-  <meta name="twitter:image:alt" content="YBY CAD: open-source parametric CAD built in Rust">
+  <meta name="twitter:title" content="YBY CAD">
+  <meta name="twitter:description" content="CAD paramétrico: puxe as faces e o histórico guarda cada passo.">
   <link data-trunk rel="rust" data-bin="solidcraft-web" data-cargo-profile-release="web-release" data-wasm-opt="z" data-weak-refs />
   <!-- The Forms compute worker runs the app's own wasm (src/compute_worker.rs). -->
   <link data-trunk rel="copy-file" href="compute-worker.js" />
@@ -64,8 +56,8 @@
   <canvas id="solidcraft_canvas"></canvas>
   <div id="solidcraft_loading">
     <img src="yby-mark.svg" alt="YBY CAD" width="160" height="183">
-    <div id="solidcraft_progress" role="progressbar" aria-label="Loading YBY CAD" aria-valuemin="0" aria-valuemax="100"><div></div></div>
-    <p id="solidcraft_progress_text" role="status">Loading&hellip;</p>
+    <div id="solidcraft_progress" role="progressbar" aria-label="Carregando o YBY CAD" aria-valuemin="0" aria-valuemax="100"><div></div></div>
+    <p id="solidcraft_progress_text" role="status">Carregando&hellip;</p>
   </div>
   <script>
     // Offline use and updates (sw.js; written into release builds by `cargo xtask web-offline`).
@@ -119,7 +111,7 @@
         bar.classList.toggle("unknown", !known && !done);
         bar.firstElementChild.style.width = `${percent}%`;
         bar.setAttribute("aria-valuenow", String(percent));
-        text.textContent = done ? "Starting\u2026" : known ? `Loading ${mb(size)} / ${mb(total)} MB (${percent}%)` : `Loading ${mb(size)} MB`;
+        text.textContent = done ? "Abrindo\u2026" : known ? `Carregando ${mb(size)} / ${mb(total)} MB (${percent}%)` : `Carregando ${mb(size)} MB`;
       };
       const show = () => { if (!drawn) { drawn = true; requestAnimationFrame(draw); } };
       window.fetch = (...args) => {
@@ -153,7 +145,7 @@
         failed = true;
         bar.hidden = true;
         const why = String(error && error.message ? error.message : error).replace(/\.+$/, "");
-        text.textContent = `YBY CAD failed to start: ${why}. Reload the page to try again.`;
+        text.textContent = `O YBY CAD não abriu: ${why}. Recarregue a página para tentar de novo.`;
       };
       addEventListener("error", (e) => fail(e.error || e.message));
       addEventListener("unhandledrejection", (e) => fail(e.reason));
