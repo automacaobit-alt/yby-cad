@@ -81,7 +81,7 @@ fn an_a3_sheet_is_its_size_in_points() {
     let file = text(&bytes);
     assert!(file.starts_with("%PDF-"), "{}", &file[..20]);
     assert!(file.contains("/MediaBox [0 0 1190.5511 841.8898]"), "{file}");
-    assert!(file.contains(&format!("/Producer (SolidCraft {})", env!("CARGO_PKG_VERSION"))), "{file}");
+    assert!(file.contains(&format!("/Producer (YBY CAD {})", env!("CARGO_PKG_VERSION"))), "{file}");
     assert!(!file.contains("/Title"), "no title asked for: {file}");
 }
 
@@ -725,7 +725,7 @@ fn flat_pdf_omits_optional_content_and_preserves_vector_paint() {
             .map(|value| value.trim_ascii().to_vec())
             .collect::<Vec<_>>()
     };
-    let producer = format!("(SolidCraft {})", env!("CARGO_PKG_VERSION"));
+    let producer = format!("(YBY CAD {})", env!("CARGO_PKG_VERSION"));
     for (key, expected) in [
         ("/MediaBox", "[0 0 595.2756 841.8898]"),
         ("/Producer", producer.as_str()),

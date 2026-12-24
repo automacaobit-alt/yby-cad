@@ -174,7 +174,12 @@ impl SolveApp {
         if self.file_picker_busy() {
             return;
         }
-        self.begin_picker(|services| services.pick_save.as_ref().map(|pick| pick(name, extensions)), Box::new(complete));
+        // A design without a name yet is offered under the word the tab shows for it.
+        let name = match name.strip_prefix("Untitled") {
+            Some(rest) if rest.is_empty() || rest.starts_with(['.', '-']) => format!("{}{rest}", crate::tr!(self, "ui.untitled")),
+            _ => name.to_owned(),
+        };
+        self.begin_picker(|services| services.pick_save.as_ref().map(|pick| pick(&name, extensions)), Box::new(complete));
     }
 
     /// Ask for a program (a slicer). Without a host dialog, the answer is a cancel.

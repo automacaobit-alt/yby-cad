@@ -80,7 +80,7 @@ pub struct SaveMesh {
 
 /// The formats an app can take, as shown and as `file.send_to_app` names them.
 static APP_FORMATS: [(&str, &str); 5] =
-    [("3MF", "3mf"), ("3MF with face tags", "3mf-tagged"), ("STEP", "step"), ("STL", "stl"), ("SolidCraft design (.sc)", "sc")];
+    [("3MF", "3mf"), ("3MF with face tags", "3mf-tagged"), ("STEP", "step"), ("STL", "stl"), ("YBY CAD design (.sc)", "sc")];
 /// How long the window looks for a started app's early exit.
 const EXIT_WINDOW: std::time::Duration = std::time::Duration::from_secs(5);
 

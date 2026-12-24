@@ -450,9 +450,9 @@ fn the_reader_option_chooses_the_iges_reader() {
 
 /// The program a STEP or IGES file names is read the same with either reader, so the window makes
 /// the same stand-up offer: the reply's `system`, and `exporter` and `exporter_up`, which say a
-/// SolidWorks file has Y up and SolidCraft's own Z up (another program says nothing). STEP: the
+/// SolidWorks file has Y up and this program's own, or SolidCraft's, Z up (another program says nothing). STEP: the
 /// FILE_NAME preprocessor version and originating system, or FILE_DESCRIPTION, written here; IGES:
-/// the global section's native system ID (field 5), written over SolidCraft's at the same width.
+/// the global section's native system ID (field 5), with the preprocessor's (field 6), written over this program's at the same width.
 #[test]
 fn either_reader_names_the_program_and_its_up_axis() {
     let dir = std::env::temp_dir().join(format!("solidcraft-native-cad-producer-{}", std::process::id()));
@@ -462,13 +462,14 @@ fn either_reader_names_the_program_and_its_up_axis() {
     run(&mut source, "solid.box", json!({"length": 10, "width": 40, "height": 5}));
     run(&mut source, "file.export", json!({"path": step.to_string_lossy()}));
     let text = std::fs::read_to_string(&step).unwrap();
-    let (named, described) = ("'SolidCraft','SolidCraft'", "FILE_DESCRIPTION((");
+    let (named, described) = ("'YBY CAD','YBY CAD'", "FILE_DESCRIPTION((");
     assert!(text.contains(named) && text.contains(described), "{text}");
     let iges = String::from_utf8(two_boxes_iges()).unwrap();
-    let native = "10HSolidCraft,19H";
+    let native = "7HYBY CAD,16HYBY CAD IGES 5.3";
     assert!(iges.contains(native), "{iges}");
     let mut files = Vec::new();
     for (preprocessor, system, description, want) in [
+        ("YBY CAD", "YBY CAD", "", ("YBY CAD", Some(("z", "YBY CAD")))),
         ("SolidCraft", "SolidCraft", "", ("SolidCraft", Some(("z", "SolidCraft")))),
         ("SwSTEP 2.0", "SolidWorks 2021", "", ("SolidWorks 2021", Some(("y", "SolidWorks")))),
         ("Example CAD", "Example CAD", "SolidWorks export", ("Example CAD", Some(("y", "SolidWorks")))),
@@ -478,12 +479,13 @@ fn either_reader_names_the_program_and_its_up_axis() {
         let header = if description.is_empty() { header } else { header.replacen(described, &format!("{described}'{description}',"), 1) };
         files.push(("step", header, want));
     }
+    files.push(("igs", iges.clone(), ("YBY CAD", Some(("z", "YBY CAD")))));
     for (system, want) in [
         ("SolidCraft", ("SolidCraft", Some(("z", "SolidCraft")))),
         ("SolidWorks", ("SolidWorks", Some(("y", "SolidWorks")))),
         ("ExampleCAD", ("ExampleCAD", None)),
     ] {
-        files.push(("igs", iges.replacen(native, &format!("10H{system},19H"), 1), want));
+        files.push(("igs", iges.replacen(native, &format!("10H{system},12HYBY CAD IGES"), 1), want));
     }
     for (k, (ext, contents, (system, up))) in files.into_iter().enumerate() {
         let path = dir.join(format!("part{k}.{ext}"));

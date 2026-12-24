@@ -1695,7 +1695,7 @@ pub fn mass_properties(b: &solidcraft_kernel::Body) -> Result<Option<MassPropert
 pub fn stl_binary(meshes: &[Mesh], name: &str) -> Vec<u8> {
     let n: usize = meshes.iter().map(|m| m.triangles.len()).sum();
     let mut out = Vec::with_capacity(84 + n * 50);
-    let mut header = format!("SolidCraft STL {name}").into_bytes();
+    let mut header = format!("YBY CAD STL {name}").into_bytes();
     header.resize(80, b' ');
     out.extend_from_slice(&header);
     out.extend_from_slice(&0u32.to_le_bytes());
@@ -1862,11 +1862,11 @@ pub fn obj_files(bodies: &[ObjBody<'_>], mtl_name: &str) -> ObjFiles {
 /// [`obj_files`], using each body's optional topology check when known from its B-rep.
 fn obj_files_checked(bodies: &[ObjBody<'_>], checks: &[Option<bool>], mtl_name: &str) -> ObjFiles {
     let materials = material_names(bodies);
-    let mut obj = String::from("# SolidCraft OBJ export (mm)\n");
+    let mut obj = String::from("# YBY CAD OBJ export (mm)\n");
     let mut mtl = String::new();
     if materials.iter().any(|m| m.is_some()) {
         obj += &format!("mtllib {mtl_name}\n");
-        mtl = String::from("# SolidCraft material library\n");
+        mtl = String::from("# YBY CAD material library\n");
     }
     let mut warnings = Vec::new();
     let (mut vbase, mut nbase) = (1usize, 1usize);
@@ -3845,7 +3845,7 @@ mod tests {
         };
         let x = model_xml(export_with_metadata(&m.state(), &[], Format::ThreeMf, "t", &meta).unwrap());
         for want in [
-            "<metadata name=\"Application\">SolidCraft</metadata>\n <metadata name=\"Title\">ACME &lt;enclosures&gt;</metadata>",
+            "<metadata name=\"Application\">YBY CAD</metadata>\n <metadata name=\"Title\">ACME &lt;enclosures&gt;</metadata>",
             "<metadata name=\"Designer\">Jane O&apos;Brien</metadata>",
             "<metadata name=\"Description\">Vented Gehäuse\nfor a Pi</metadata>",
             "<metadata name=\"LicenseTerms\">CC-BY-4.0</metadata>",
@@ -3858,7 +3858,7 @@ mod tests {
         }
         // Without properties the files are as they always were.
         let plain = String::from_utf8(export(&m.state(), &[], Format::Step, "t").unwrap()).unwrap();
-        assert!(plain.contains("FILE_DESCRIPTION(('SolidCraft model'),'2;1');\nFILE_NAME('t.step','',(''),(''),"));
+        assert!(plain.contains("FILE_DESCRIPTION(('YBY CAD model'),'2;1');\nFILE_NAME('t.step','',(''),(''),"));
         assert!(!model_xml(export(&m.state(), &[], Format::ThreeMf, "t").unwrap()).contains("Title"));
     }
 

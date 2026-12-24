@@ -21,7 +21,7 @@ pub type ExportBody<'a> = solidcraft_kernel_api::step_export::ExportBody<'a, Bod
 pub type ExportProduct<'a> = solidcraft_kernel_api::step_export::ExportProduct<'a, Body>;
 pub use solidcraft_kernel_api::step_export::{StepExport, StepHeader};
 
-/// The header solidcore-step writes: SolidCraft as the program and system that wrote the file.
+/// The header solidcore-step writes: YBY CAD as the program and system that wrote the file.
 fn product_header(h: &StepHeader) -> product::Header {
     product::Header {
         part_number: h.part_number.clone(),
@@ -30,9 +30,9 @@ fn product_header(h: &StepHeader) -> product::Header {
         time_stamp: h.time_stamp.clone(),
         author: h.author.clone(),
         organization: h.organization.clone(),
-        description: if h.description.is_empty() { "SolidCraft model".into() } else { h.description.clone() },
-        preprocessor_version: "SolidCraft".into(),
-        originating_system: "SolidCraft".into(),
+        description: if h.description.is_empty() { "YBY CAD model".into() } else { h.description.clone() },
+        preprocessor_version: "YBY CAD".into(),
+        originating_system: "YBY CAD".into(),
     }
 }
 

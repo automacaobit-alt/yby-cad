@@ -238,8 +238,8 @@ pub fn offer(app: &mut SolveApp, path: &str, before: &[String], result: Option<&
         return;
     }
     let text = |k: &str| result.and_then(|r| r.get(k)).and_then(serde_json::Value::as_str);
-    // SolidCraft's own STEP exports already use Z up.
-    if text("system") == Some("SolidCraft") || text("exporter_up") == Some("z") {
+    // The program's own STEP exports already use Z up.
+    if text("system").is_some_and(|s| solidcraft_engine::kernel::OWN_PROGRAMS.contains(&s)) || text("exporter_up") == Some("z") {
         return;
     }
     let bodies: Vec<String> =

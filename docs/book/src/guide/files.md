@@ -303,7 +303,7 @@ treated as PrusaSlicer 3, and any other entry is left as it is.
 **Insert → Files → Send to App** sends the
 design to any program you add, in a format that program takes. Unlike Send to Slicer, the list is
 yours: choose **Add app…**, pick the program, give it a name, and say which formats it takes (3MF,
-3MF with face tags, STEP, STL, or **SolidCraft design (.sc)**, a copy of the whole design) and which
+3MF with face tags, STEP, STL, or **YBY CAD design (.sc)**, a copy of the whole design) and which
 is the default. The window shows the command with sample values before you add it, and every send
 shows the real command in the status line. **Remove** takes an app off the list and leaves the program
 alone. The desktop app only: a browser can't start a program, so there Send to App says so and you

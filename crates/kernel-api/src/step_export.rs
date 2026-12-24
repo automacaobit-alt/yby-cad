@@ -48,6 +48,10 @@ pub struct ExportProduct<'a, B> {
     pub children: Vec<(usize, [[f64; 4]; 4], String)>,
 }
 
+/// The names this program's own STEP and IGES files carry as the program that wrote them: the one
+/// it writes, and the one files from SolidCraft, which it comes from, have.
+pub const OWN_PROGRAMS: [&str; 2] = ["YBY CAD", "SolidCraft"];
+
 /// Header fields.
 #[derive(Clone, Debug, Default)]
 pub struct StepHeader {
@@ -63,7 +67,7 @@ pub struct StepHeader {
     pub author: String,
     /// FILE_NAME organization.
     pub organization: String,
-    /// FILE_DESCRIPTION text; `SolidCraft model` when empty.
+    /// FILE_DESCRIPTION text; `YBY CAD model` when empty.
     pub description: String,
 }
 
