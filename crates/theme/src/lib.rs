@@ -1855,6 +1855,14 @@ impl Tokens {
         file_view_from_theme(&mut t, dark, |k| {
             !matches!(k, "file_rail" | "file_rail_hover" | "file_rail_ink" | "file_primary" | "file_primary_ink" | "file_primary_border")
         });
+        // A bright accent (an orange) makes a pale slab of a dark theme's rail: deep enough for the
+        // theme's own light text, it stays part of the dark page.
+        if dark {
+            let (rail, hover) = (accent.lerp_to_gamma(t.app_bar, 0.78), accent.lerp_to_gamma(t.app_bar, 0.65));
+            if contrast_ratio(t.file_rail_ink, t.app_bar) < 4.5 && contrast_ratio(t.text, hover) >= 4.5 {
+                (t.file_rail, t.file_rail_hover, t.file_rail_ink) = (rail, hover, t.text);
+            }
+        }
         // A family a theme leaves out of the accent's reach keeps its own colours.
         let reach = recipe.reach;
         if !reach.has(Reach::CONTROLS) {

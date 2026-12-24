@@ -1484,6 +1484,11 @@ impl crate::SolveApp {
 pub(crate) fn ensure_production(app: &mut crate::SolveApp) -> PanelResult<()> {
     if app.panel_runtime.is_none() {
         super::production::enable_production(app)?;
+        // The saved layout is only read here, after the starting screen was set up.
+        if std::mem::take(&mut app.browser_starts_closed) {
+            app.ui.show_browser = false;
+            crate::browser::close_shared_panel(app, "browser");
+        }
     }
     Ok(())
 }

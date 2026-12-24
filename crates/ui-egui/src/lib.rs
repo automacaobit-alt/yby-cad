@@ -1024,6 +1024,8 @@ pub struct SolveApp {
     /// Current immutable geometry while production content borrows the app.
     pub(crate) panel_content_frame: Option<panel_runtime::HostFrame>,
     pub(crate) panel_layout_preferences: panel_runtime::PanelLayoutPreferences,
+    /// The Browser starts closed this once, also where a saved panel layout has it open (`yby`).
+    pub(crate) browser_starts_closed: bool,
     pub blur: blur::State,
     pub(crate) blur_session: blur::Session,
     pub(crate) viewport_status: ui_kit::StatusPresentation,
@@ -1649,6 +1651,7 @@ impl SolveApp {
             module_presentation: Default::default(),
             panel_content_frame: None,
             panel_layout_preferences: panel_runtime::PanelLayoutPreferences::default(),
+            browser_starts_closed: false,
             viewport_status: Default::default(),
             blur: Default::default(),
             blur_session: Default::default(),

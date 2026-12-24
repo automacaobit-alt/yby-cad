@@ -71,7 +71,11 @@ fn empty_screen(app: &mut SolveApp) {
     app.preferences.ribbon_tabs_only = true;
     app.preferences.history_in_browser = true;
     app.ui.show_browser = false;
-    crate::browser::close_shared_panel(app, "browser");
+    if app.panel_runtime().is_some() {
+        crate::browser::close_shared_panel(app, "browser");
+    } else {
+        app.browser_starts_closed = true;
+    }
     crate::app_bar_custom::add_command_before(app, BROWSER, "home");
     if (app.preferences.ui_scale - 1.0).abs() < 1e-3 {
         app.preferences.ui_scale = SCALE;
@@ -120,6 +124,24 @@ mod tests {
         h.app.start(BROWSER);
         h.settle();
         assert!(!crate::browser::panel_open(&h.app), "and closes it");
+    }
+
+    /// The panels' saved layout is read after `start`, and has the Browser open.
+    #[test]
+    fn a_saved_layout_with_the_browser_open_starts_closed_once() {
+        let mut h = Harness::new();
+        h.frames(2);
+        crate::browser::reveal_shared_panel(&mut h.app, "browser");
+        assert!(crate::browser::panel_open(&h.app));
+        h.app.disable_panel_runtime().unwrap();
+        start(&mut h.app);
+        h.settle();
+        assert!(h.app.panel_runtime().is_some() && !crate::browser::panel_open(&h.app));
+        h.app.start(BROWSER);
+        h.app.disable_panel_runtime().unwrap();
+        start(&mut h.app);
+        h.settle();
+        assert!(crate::browser::panel_open(&h.app), "opened by the person, it stays open at the next start");
     }
 
     #[test]
