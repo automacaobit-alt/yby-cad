@@ -15,13 +15,19 @@ use crate::ui_kit::app_bar_items::Preset;
 pub const NAME: &str = if cfg!(test) { "SolidCraft" } else { "YBY CAD" };
 
 /// The version of the starting settings. Raise it to give everyone a new one, once.
-pub const SCREEN: u32 = 3;
+pub const SCREEN: u32 = 4;
 
 /// The version whose settings laid out the present screen: from it on, the screen is the person's.
 const LAID_OUT: u32 = 2;
 
+/// The version that set new drawings in first angle.
+const FIRST_ANGLE: u32 = 3;
+
 /// The ribbon tabs the starting screen leaves out.
-const HIDDEN_TABS: [&str; 6] = ["SURFACE", "ASSEMBLE", "ANNOTATE", "MANAGE", "SHEET METAL", "WELDMENTS"];
+const HIDDEN_TABS: [&str; 5] = ["SURFACE", "ANNOTATE", "MANAGE", "SHEET METAL", "WELDMENTS"];
+
+/// The tab for joints and motion, which the first starting screens left out.
+const ASSEMBLE: &str = "ASSEMBLE";
 
 /// The buttons of the ribbon panels that differ from SolidCraft's.
 const PANELS: [(&str, &[&str]); 3] = [
@@ -55,8 +61,11 @@ pub fn start(app: &mut SolveApp) {
         return;
     }
     app.preferences.yby_screen = SCREEN;
-    // New drawings are in first angle, as Brazilian drawings usually are.
-    app.preferences.default_projection = Projection::First;
+    if had < FIRST_ANGLE {
+        // New drawings are in first angle, as Brazilian drawings usually are.
+        app.preferences.default_projection = Projection::First;
+    }
+    crate::workspace::set_tab_shown(app, ASSEMBLE, true);
     if had >= LAID_OUT {
         return;
     }
@@ -106,11 +115,11 @@ mod tests {
     use crate::scenario::Harness;
 
     #[test]
-    fn the_first_start_turns_pulling_on_and_leaves_four_tabs() {
+    fn the_first_start_turns_pulling_on_and_leaves_five_tabs() {
         let mut h = Harness::new();
         start(&mut h.app);
         assert!(crate::creative_mode::on(&h.app));
-        assert_eq!(crate::workspace::visible_tabs(&h.app), ["MODEL", "INSERT", "INSPECT", "VIEW"]);
+        assert_eq!(crate::workspace::visible_tabs(&h.app), ["MODEL", "ASSEMBLE", "INSERT", "INSPECT", "VIEW"]);
         for (panel, ids) in PANELS {
             assert!(ids.iter().all(|id| solidcraft_engine::find_command(id).is_some()), "{panel}: {ids:?}");
         }
@@ -201,5 +210,20 @@ mod tests {
         h.app.preferences.default_projection = Projection::Third;
         start(&mut h.app);
         assert_eq!(h.app.preferences.default_projection, Projection::Third);
+    }
+
+    /// Settings from the version before get the Assemble tab, once, and keep their projection.
+    #[test]
+    fn the_assemble_tab_comes_back_once_and_the_persons_choice_stays() {
+        let mut h = Harness::new();
+        h.app.preferences.yby_screen = FIRST_ANGLE;
+        h.app.preferences.default_projection = Projection::Third;
+        crate::workspace::set_tab_shown(&mut h.app, ASSEMBLE, false);
+        start(&mut h.app);
+        assert!(crate::workspace::tab_turned_on(&h.app, ASSEMBLE));
+        assert_eq!(h.app.preferences.default_projection, Projection::Third);
+        crate::workspace::set_tab_shown(&mut h.app, ASSEMBLE, false);
+        start(&mut h.app);
+        assert!(!crate::workspace::tab_turned_on(&h.app, ASSEMBLE), "hidden by the person, it stays hidden");
     }
 }
