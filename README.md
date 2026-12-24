@@ -5,7 +5,7 @@
 Selecione uma face, um perfil ou uma aresta e puxe: a ferramenta certa aparece sozinha, e cada
 passo fica no histórico, com medidas e variáveis editáveis.
 
-**Em desenvolvimento.** Ainda não há instalador. O plano está em [YBY-CAD-PLANO.md](YBY-CAD-PLANO.md).
+**Em desenvolvimento.** O instalador do Windows sai em Actions > YBY CAD (`YBY-CAD-instalador`), para testes. O plano está em [YBY-CAD-PLANO.md](YBY-CAD-PLANO.md).
 
 ## Base e licença
 

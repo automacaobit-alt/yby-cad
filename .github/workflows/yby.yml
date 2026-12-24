@@ -8,7 +8,7 @@ on:
       tarefa:
         description: O que fazer
         type: choice
-        options: [testes, programa, os dois, arquivos]
+        options: [testes, programa, os dois, arquivos, instalador]
         default: testes
       testes:
         description: Quais testes rodar
@@ -279,3 +279,44 @@ jobs:
             ~/.cargo/registry/cache
             ~/.cargo/git/db
           key: programa-${{ runner.os }}-${{ github.run_id }}-${{ github.run_attempt }}
+
+  # Com a tarefa "instalador", usa o programa da ultima compilacao, sem compilar de novo.
+  instalador:
+    name: Instalador (Windows)
+    needs: programa
+    if: ${{ !cancelled() && (needs.programa.result == 'success' || inputs.tarefa == 'instalador') }}
+    runs-on: windows-2025
+    timeout-minutes: 40
+    permissions:
+      contents: read
+      actions: read
+    env:
+      GH_TOKEN: ${{ github.token }}
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Buscar o programa
+        run: |
+          $run = '${{ github.run_id }}'
+          if ('${{ inputs.tarefa }}' -eq 'instalador') {
+            $run = gh api "repos/$env:GITHUB_REPOSITORY/actions/artifacts?name=YBY-CAD-windows&per_page=20" --jq '[.artifacts[] | select(.expired | not)] | sort_by(.created_at) | last | .workflow_run.id'
+          }
+          "programa da rodada $run"
+          gh run download $run -R $env:GITHUB_REPOSITORY -n YBY-CAD-windows -D programa
+          if ($LASTEXITCODE -ne 0) { throw 'o programa nao foi baixado' }
+      - name: Instalar o WiX
+        run: |
+          dotnet tool install --global wix --version 5.0.2
+          wix extension add -g WixToolset.UI.wixext/5.0.2 WixToolset.Util.wixext/5.0.2
+      - name: Fazer e testar o instalador
+        run: ./packaging/windows/yby-instalador.ps1 -Programa programa/solidcraft.exe -Versao "0.1.$env:GITHUB_RUN_NUMBER" -Saida instalador -Testar
+      - name: Entregar o instalador
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: YBY-CAD-instalador
+          path: instalador/YBY-CAD-instalador.msi
+          if-no-files-found: error
+          retention-days: 3
+          compression-level: 0

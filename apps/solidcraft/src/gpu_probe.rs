@@ -40,8 +40,9 @@ pub const FAKE_ENV: &str = "SOLIDCRAFT_GPU_PROBE_FAKE";
 pub const TIMEOUT_ENV: &str = "SOLIDCRAFT_GPU_PROBE_TIMEOUT_MS";
 /// The kept result, in the settings folder beside `graphics.json`.
 pub use solidcraft_ui_egui::safe_graphics::PROBE_RECORD as RECORD;
-/// How long the child may take before it counts as hung.
-pub const TIMEOUT: Duration = Duration::from_secs(6);
+/// How long the child may take before it counts as hung. A working driver on an older PC takes more
+/// than 6 s the first time.
+pub const TIMEOUT: Duration = Duration::from_secs(30);
 /// The longest time limit `TIMEOUT_ENV` can set, in milliseconds.
 pub const MAX_TIMEOUT_MS: u64 = 60_000;
 /// The child's answer starts with this, on its standard output.
@@ -1119,7 +1120,7 @@ mod tests {
     fn a_hung_test_says_how_to_give_the_driver_longer() {
         assert_eq!(
             hung_reason(TIMEOUT),
-            "the graphics driver did not finish its start-up test in 6 s; a slow driver can be given longer with \
+            "the graphics driver did not finish its start-up test in 30 s; a slow driver can be given longer with \
              SOLIDCRAFT_GPU_PROBE_TIMEOUT_MS=<milliseconds>, up to 60000"
         );
         assert!(hung_reason(Duration::from_millis(1500)).starts_with("the graphics driver did not finish its start-up test in 1.5 s;"));

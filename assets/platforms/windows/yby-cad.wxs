@@ -1,0 +1,103 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Instalador do YBY CAD (WiX Toolset v5, com as extensoes UI e Util). Feito por
+  packaging/windows/yby-instalador.ps1.
+
+  Instala so para a pessoa que esta usando o computador, em %LocalAppData%\Programs\YBY CAD, sem
+  pedir administrador. Tem codigos proprios (UpgradeCode, componentes, pasta, registro), entao
+  convive com o SolidCraft instalado: um nao atualiza nem remove o outro, e o .sc continua
+  abrindo no programa que ja era o padrao; o YBY CAD entra na lista "Abrir com".
+-->
+<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs" xmlns:ui="http://wixtoolset.org/schemas/v4/wxs/ui">
+  <Package Name="YBY CAD" Manufacturer="YBY CAD" Version="$(var.Version)" UpgradeCode="7F2C61B4-93D8-4E0A-8B57-2A6D1C9E40F3"
+      Scope="perUser" Compressed="yes" Language="1046" InstallerVersion="500">
+    <SummaryInformation Description="YBY CAD, CAD 3D paramétrico" Manufacturer="YBY CAD" />
+    <!-- A versao nova entra antes de a velha sair, para nao perder o atalho fixado na barra. -->
+    <MajorUpgrade AllowSameVersionUpgrades="yes" Schedule="afterInstallExecute"
+        DowngradeErrorMessage="Uma versão mais nova do YBY CAD já está instalada." />
+    <!-- Troca todos os arquivos, mesmo com a mesma versao de arquivo dentro do .exe. -->
+    <Property Id="REINSTALLMODE" Value="amus" />
+    <Property Id="REBOOT" Value="ReallySuppress" />
+    <MediaTemplate EmbedCab="yes" CompressionLevel="high" />
+
+    <Icon Id="YbyIcon.ico" SourceFile="$(var.IconPath)" />
+    <Property Id="ARPPRODUCTICON" Value="YbyIcon.ico" />
+    <Property Id="ARPURLINFOABOUT" Value="https://github.com/automacaobit-alt/yby-cad" />
+    <Property Id="ARPNOMODIFY" Value="1" />
+
+    <!-- Uma atualizacao vai para a pasta da versao instalada. -->
+    <Property Id="YBYDIR">
+      <RegistrySearch Id="PastaAnterior" Root="HKCU" Key="Software\YBY CAD" Name="InstallDir" Type="raw" />
+    </Property>
+    <SetProperty Id="INSTALLFOLDER" Action="UsarPastaAnterior" Value="[YBYDIR]" Before="CostInitialize" Sequence="both" Condition="YBYDIR" />
+
+    <StandardDirectory Id="LocalAppDataFolder">
+      <Directory Id="ProgramasDaPessoa" Name="Programs">
+        <Directory Id="INSTALLFOLDER" Name="YBY CAD" />
+      </Directory>
+    </StandardDirectory>
+    <StandardDirectory Id="ProgramMenuFolder" />
+    <StandardDirectory Id="DesktopFolder" />
+
+    <Feature Id="Main" Title="YBY CAD" Level="1">
+      <ComponentGroupRef Id="Arquivos" />
+    </Feature>
+
+    <WixVariable Id="WixUIDialogBmp" Value="$(var.ImagesDir)\yby-assistente.bmp" />
+    <WixVariable Id="WixUIBannerBmp" Value="$(var.ImagesDir)\yby-faixa.bmp" />
+    <!-- Sem a pagina de licenca: MIT ou Apache-2.0, nada para aceitar. -->
+    <ui:WixUI Id="WixUI_InstallDir" InstallDirectory="INSTALLFOLDER" />
+    <UI>
+      <Publish Dialog="WelcomeDlg" Control="Next" Event="NewDialog" Value="InstallDirDlg" Order="2" Condition="NOT Installed" />
+      <Publish Dialog="InstallDirDlg" Control="Back" Event="NewDialog" Value="WelcomeDlg" Order="2" />
+      <Publish Dialog="WelcomeDlg" Control="Next" Event="NewDialog" Value="VerifyReadyDlg" Order="4" Condition="NOT Installed AND WIX_UPGRADE_DETECTED" />
+      <Publish Dialog="VerifyReadyDlg" Control="Back" Event="NewDialog" Value="WelcomeDlg" Order="3" Condition="NOT Installed AND WIX_UPGRADE_DETECTED" />
+      <Publish Dialog="ExitDialog" Control="Finish" Event="DoAction" Value="AbrirPrograma"
+          Condition="WIXUI_EXITDIALOGOPTIONALCHECKBOX = 1 AND NOT Installed" />
+    </UI>
+    <Property Id="WIXUI_EXITDIALOGOPTIONALCHECKBOXTEXT" Value="Abrir o YBY CAD" />
+    <Property Id="WIXUI_EXITDIALOGOPTIONALCHECKBOX" Value="1" />
+    <Property Id="WixShellExecTarget" Value="[#Programa]" />
+    <CustomAction Id="AbrirPrograma" BinaryRef="Wix4UtilCA_$(sys.BUILDARCHSHORT)" DllEntry="WixShellExec" Impersonate="yes" Return="ignore" />
+  </Package>
+
+  <Fragment>
+    <ComponentGroup Id="Arquivos" Directory="INSTALLFOLDER">
+      <Component Id="Aplicativo" Guid="C4B0E7A9-5D16-4F38-A2C1-60E9D7B3F582">
+        <File Id="Programa" Name="ybycad.exe" Source="$(var.BinDir)\ybycad.exe" KeyPath="yes">
+          <Shortcut Id="AtalhoMenu" Directory="ProgramMenuFolder" Name="YBY CAD" Description="CAD 3D paramétrico"
+              WorkingDirectory="INSTALLFOLDER" Advertise="no" />
+          <Shortcut Id="AtalhoMesa" Directory="DesktopFolder" Name="YBY CAD" Description="CAD 3D paramétrico"
+              WorkingDirectory="INSTALLFOLDER" Advertise="no" />
+        </File>
+        <RemoveFolder Id="RemoverPasta" On="uninstall" />
+      </Component>
+      <!-- A biblioteca da Microsoft que o programa usa, ao lado dele: o computador pode nao ter. -->
+      <Component Id="BibliotecaC" Guid="1E93A5D7-0B4C-4C62-9F8E-D5A7261B3C04">
+        <File Id="VcRuntime" Source="$(var.BinDir)\vcruntime140.dll" KeyPath="yes" />
+      </Component>
+      <Component Id="Licencas" Guid="A86D2F3E-7C91-4B05-8E4A-39F1C0D7B625">
+        <File Id="LicencaMit" Source="$(var.BinDir)\LICENSE-MIT" KeyPath="yes" />
+        <File Id="LicencaApache" Source="$(var.BinDir)\LICENSE-APACHE" />
+        <File Id="Aviso" Source="$(var.BinDir)\NOTICE" />
+        <File Id="Terceiros" Source="$(var.BinDir)\THIRD-PARTY-LICENSES.txt" />
+        <File Id="Creditos" Source="$(var.BinDir)\ATTRIBUTION.md" />
+      </Component>
+      <Component Id="Registro" Guid="5B7E10C6-E2A4-4D9F-B138-84C6F92D0A71">
+        <RegistryValue Root="HKCU" Key="Software\YBY CAD" Name="InstallDir" Value="[INSTALLFOLDER]" Type="string" KeyPath="yes" />
+        <RegistryValue Root="HKCU" Key="Software\Classes\YBYCAD.Projeto" Value="Projeto do YBY CAD" Type="string" />
+        <RegistryValue Root="HKCU" Key="Software\Classes\YBYCAD.Projeto\DefaultIcon" Value="&quot;[#Programa]&quot;,0" Type="string" />
+        <RegistryValue Root="HKCU" Key="Software\Classes\YBYCAD.Projeto\shell\open\command" Value="&quot;[#Programa]&quot; &quot;%1&quot;" Type="string" />
+        <RegistryValue Root="HKCU" Key="Software\Classes\YBYCAD.Modelo" Value="Modelo 3D" Type="string" />
+        <RegistryValue Root="HKCU" Key="Software\Classes\YBYCAD.Modelo\DefaultIcon" Value="&quot;[#Programa]&quot;,0" Type="string" />
+        <RegistryValue Root="HKCU" Key="Software\Classes\YBYCAD.Modelo\shell\open\command" Value="&quot;[#Programa]&quot; &quot;%1&quot;" Type="string" />
+        <RegistryValue Root="HKCU" Key="Software\Classes\.sc\OpenWithProgids" Name="YBYCAD.Projeto" Value="" Type="string" />
+        <RegistryValue Root="HKCU" Key="Software\Classes\.step\OpenWithProgids" Name="YBYCAD.Modelo" Value="" Type="string" />
+        <RegistryValue Root="HKCU" Key="Software\Classes\.stp\OpenWithProgids" Name="YBYCAD.Modelo" Value="" Type="string" />
+        <RegistryValue Root="HKCU" Key="Software\Classes\.3mf\OpenWithProgids" Name="YBYCAD.Modelo" Value="" Type="string" />
+        <RegistryValue Root="HKCU" Key="Software\Classes\.stl\OpenWithProgids" Name="YBYCAD.Modelo" Value="" Type="string" />
+        <RegistryValue Root="HKCU" Key="Software\Classes\Applications\ybycad.exe" Name="FriendlyAppName" Value="YBY CAD" Type="string" />
+      </Component>
+    </ComponentGroup>
+  </Fragment>
+</Wix>
