@@ -338,7 +338,8 @@ mod tests {
         assert!(matches!(d.kind, Kind::Revolve { .. }), "{:?}", d.kind);
         assert!(matches!(d.inputs[0].items.as_slice(), [Sel::Profile { sketch: s, .. }] if *s == sketch), "{:?}", d.inputs[0].items);
         assert_eq!(d.inputs[1].items, vec![Sel::SketchCurve { id: line, sketch: Some(sketch) }]);
-        click(&mut h, json!({"world": [-9, 5, 0]}), false);
+        // Beside the preview, which reaches from x = -20 to 20.
+        click(&mut h, json!({"world": [24, -3, 0]}), false);
         h.settle();
         assert!(h.app.dialog.is_none(), "the click on empty space finished it: {:?}", h.app.dialog.as_ref().map(|d| &d.error));
         let st = h.app.session.world_state().unwrap();
@@ -356,7 +357,7 @@ mod tests {
             click(&mut h, json!({"world": [15, 5, 0]}), false);
             h.app.start(if creative { "solid.revolve" } else { "solid.extrude" });
             h.frames(3);
-            click(&mut h, json!({"world": [-9, 5, 0]}), false);
+            click(&mut h, json!({"world": [24, -3, 0]}), false);
             assert!(h.app.dialog.is_some(), "creative {creative}: the window stays");
             assert!(h.app.session.world_state().unwrap().bodies.is_empty(), "creative {creative}");
         }
