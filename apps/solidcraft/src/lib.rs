@@ -1449,11 +1449,11 @@ fn services(cc: &eframe::CreationContext<'_>, native_window: Option<&winit::wind
         browser_files: None,
         agent_http: Some(std::sync::Arc::new(agent_http)),
         agent_http_stream: Some(std::sync::Arc::new(agent_http_stream)),
-        secrets: Some(std::sync::Arc::new(Keychain("SolidCraft agent chat"))),
+        secrets: Some(std::sync::Arc::new(Keychain("YBY CAD agent chat"))),
         tickets_http: Some(std::sync::Arc::new(tickets_http)),
         #[cfg(feature = "usage-stats")]
         usage_http: Some(std::sync::Arc::new(usage_http)),
-        ticket_secrets: Some(std::sync::Arc::new(Keychain("SolidCraft tickets"))),
+        ticket_secrets: Some(std::sync::Arc::new(Keychain("YBY CAD tickets"))),
         show_in_folder: Some(Box::new(|path| {
             let folder = std::path::Path::new(path).parent().unwrap_or_else(|| std::path::Path::new("."));
             let mut command = std::process::Command::new(if cfg!(target_os = "windows") {
@@ -1629,8 +1629,8 @@ fn easyprint_upload(name: &str, bytes: Vec<u8>, done: std::sync::mpsc::Sender<Re
     }
 }
 
-/// Secrets in the system keychain: API keys (service "SolidCraft agent chat", one entry per
-/// agent) and the ticket server's sign-in (service "SolidCraft tickets").
+/// Secrets in the system keychain: API keys (service "YBY CAD agent chat", one entry per
+/// agent) and the ticket server's sign-in (service "YBY CAD tickets").
 struct Keychain(&'static str);
 
 impl Keychain {

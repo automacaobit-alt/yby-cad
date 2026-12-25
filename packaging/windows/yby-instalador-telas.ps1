@@ -82,6 +82,16 @@ $casa = Join-Path $env:LOCALAPPDATA 'Programs\YBY CAD'
 $avancar = '^(Avan.ar|Pr.xim[oa]|Next)'
 $concluir = '^(Concluir|Finish)'
 
+# As pastas de um SolidCraft que a pessoa tambem tenha: o YBY CAD nao pode mexer nelas.
+$vizinho = @((Join-Path $env:APPDATA 'SolidCraft'), (Join-Path $env:LOCALAPPDATA 'SolidCraft'))
+foreach ($v in $vizinho) {
+  if (Test-Path $v) { throw "esta maquina ja tem $v" }
+  New-Item -ItemType Directory (Join-Path $v 'data') | Out-Null
+  Set-Content (Join-Path $v 'data/app.ron') 'do vizinho'
+}
+function Vizinho { ($vizinho | Get-ChildItem -Recurse -Force | ForEach-Object { "$($_.FullName) $($_.LastWriteTimeUtc.Ticks)" }) -join "`n" }
+$antes = Vizinho
+
 $p = Start-Process msiexec -ArgumentList '/i', "`"$Msi`"" -PassThru
 [Tela]::Clicar((Esperar 'boas-vindas' $avancar))
 [void](Esperar 'pasta' '^(Alterar|Procurar|Change)')
@@ -100,7 +110,16 @@ Write-Host "instalar: saida $($p.ExitCode)"
 Start-Sleep 25
 Foto 'programa-aberto'
 $app = Get-Process ybycad -ErrorAction SilentlyContinue
-if ($app) { Write-Host "o programa abriu: $($app.MainWindowTitle)"; $app | Stop-Process -Force; $app | Wait-Process -Timeout 20 } else { Write-Host 'o programa nao esta aberto' }
+if (-not $app) { throw 'o programa nao abriu' }
+Write-Host "o programa abriu: $($app.MainWindowTitle)"
+# Fecha como a pessoa fecharia, para ele guardar as configuracoes.
+[void]$app.CloseMainWindow()
+if (-not $app.WaitForExit(20000)) { $app | Stop-Process -Force; $app | Wait-Process -Timeout 20 }
+if ((Vizinho) -ne $antes) { Write-Host (Vizinho); throw 'o YBY CAD mexeu nas pastas do SolidCraft' }
+$suas = @((Join-Path $env:APPDATA 'YBY CAD'), (Join-Path $env:LOCALAPPDATA 'YBY CAD')) | Where-Object { Test-Path $_ } | Get-ChildItem -Recurse -Force -File
+if (-not ($suas | Where-Object Name -eq 'app.ron')) { throw 'o YBY CAD nao guardou as configuracoes na pasta dele' }
+Write-Host 'ok: as pastas do SolidCraft ficaram como estavam; as do YBY CAD:'
+$suas | ForEach-Object { Write-Host "   $($_.FullName)" }
 
 $p = Start-Process msiexec -ArgumentList '/i', "`"$Msi`"" -PassThru
 [Tela]::Clicar((Esperar 'manutencao' $avancar))
