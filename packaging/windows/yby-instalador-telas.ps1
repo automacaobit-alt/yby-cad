@@ -105,6 +105,8 @@ if ($app) { Write-Host "o programa abriu: $($app.MainWindowTitle)"; $app | Stop-
 $p = Start-Process msiexec -ArgumentList '/i', "`"$Msi`"" -PassThru
 [Tela]::Clicar((Esperar 'manutencao' $avancar))
 [Tela]::Clicar((Esperar 'mudar-reparar-remover' '^(Remover|Remove)'))
+# A tela anterior tambem tem um botao Remover: espera ela sair.
+Start-Sleep 3
 [Tela]::Clicar((Esperar 'pronto-para-remover' '^(Remover|Remove)$'))
 [Tela]::Clicar((Esperar 'removido' $concluir 120))
 if (-not $p.WaitForExit(30000)) { throw 'o assistente nao fechou' }
