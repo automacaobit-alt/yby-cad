@@ -89,7 +89,13 @@ foreach ($v in $vizinho) {
   New-Item -ItemType Directory (Join-Path $v 'data') | Out-Null
   Set-Content (Join-Path $v 'data/app.ron') 'do vizinho'
 }
-function Vizinho { ($vizinho | Get-ChildItem -Recurse -Force | ForEach-Object { "$($_.FullName) $($_.LastWriteTimeUtc.Ticks)" }) -join "`n" }
+# Nomes, conteudo e a hora em que cada arquivo foi gravado (a hora de uma pasta o Windows atualiza depois).
+function Vizinho {
+  ($vizinho | Get-ChildItem -Recurse -Force | Sort-Object FullName | ForEach-Object {
+      if ($_.PSIsContainer) { $_.FullName } else { "$($_.FullName) $((Get-FileHash $_.FullName).Hash) $([IO.File]::GetLastWriteTimeUtc($_.FullName).Ticks)" }
+    }) -join "`n"
+}
+Start-Sleep 1
 $antes = Vizinho
 
 $p = Start-Process msiexec -ArgumentList '/i', "`"$Msi`"" -PassThru
@@ -115,7 +121,8 @@ Write-Host "o programa abriu: $($app.MainWindowTitle)"
 # Fecha como a pessoa fecharia, para ele guardar as configuracoes.
 [void]$app.CloseMainWindow()
 if (-not $app.WaitForExit(20000)) { $app | Stop-Process -Force; $app | Wait-Process -Timeout 20 }
-if ((Vizinho) -ne $antes) { Write-Host (Vizinho); throw 'o YBY CAD mexeu nas pastas do SolidCraft' }
+$depois = Vizinho
+if ($depois -ne $antes) { Write-Host "antes:`n$antes`ndepois:`n$depois"; throw 'o YBY CAD mexeu nas pastas do SolidCraft' }
 $suas = @((Join-Path $env:APPDATA 'YBY CAD'), (Join-Path $env:LOCALAPPDATA 'YBY CAD')) | Where-Object { Test-Path $_ } | Get-ChildItem -Recurse -Force -File
 if (-not ($suas | Where-Object Name -eq 'app.ron')) { throw 'o YBY CAD nao guardou as configuracoes na pasta dele' }
 Write-Host 'ok: as pastas do SolidCraft ficaram como estavam; as do YBY CAD:'
