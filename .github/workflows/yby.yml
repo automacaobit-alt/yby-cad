@@ -379,3 +379,14 @@ jobs:
           if-no-files-found: error
           retention-days: 3
           compression-level: 0
+      - name: Fotografar as telas do instalador
+        if: inputs.tarefa == 'instalador'
+        timeout-minutes: 12
+        run: ./packaging/windows/yby-instalador-telas.ps1 -Msi instalador/YBY-CAD-instalador.msi -Saida telas
+      - name: Entregar as fotos do instalador
+        if: ${{ !cancelled() && inputs.tarefa == 'instalador' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: YBY-CAD-telas-instalador
+          path: telas
+          retention-days: 3
