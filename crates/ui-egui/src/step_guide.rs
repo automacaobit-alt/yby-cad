@@ -286,6 +286,23 @@ mod tests {
     }
 
     #[test]
+    fn the_guide_opens_on_the_right_clear_of_the_title_bar_and_the_browser() {
+        let mut h = Harness::new();
+        plate(&mut h);
+        h.call("ui.resize", json!({"width": 1200, "height": 700}));
+        h.app.run("view.step_guide", json!({"visible": true})).unwrap();
+        h.frames(5);
+        let window = crate::scenario::rect_of("dialog:window").unwrap();
+        assert!((window.right() - 1184.0).abs() < 2.0 && (window.top() - 190.0).abs() < 2.0, "{window:?}");
+        // The next page is another height: the window stays where it is.
+        turn(&mut h.app, true);
+        h.settle();
+        h.frames(3);
+        let next = crate::scenario::rect_of("dialog:window").unwrap();
+        assert!((next.right_top() - window.right_top()).length() < 2.0, "{window:?} then {next:?}");
+    }
+
+    #[test]
     fn a_model_part_opens_with_its_guide_and_a_plain_sample_without_it() {
         let samples = solidcraft_engine::sample::samples();
         let guided = samples.iter().position(|s| s.guided).unwrap();

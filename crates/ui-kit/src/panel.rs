@@ -1693,6 +1693,7 @@ impl<'a> Window<'a> {
         // the window was. The card lays out from the top-left it already had, so re-anchor the
         // remembered pivot to that corner, the way a LEFT_TOP-pivoted window behaves.
         let before = if self.anchor.is_none() { egui::containers::AreaState::load(ctx, self.id) } else { None };
+        let first = self.anchor.is_none() && before.is_none();
         let shown = super::container::FeatureWindow::new(window, self.id, frame).show(ctx, |ui| {
             let result = add(ui);
             super::Container::finish_content(ui, frame);
@@ -1709,6 +1710,17 @@ impl<'a> Window<'a> {
                 // corner with the previous size so a resize keeps the snap (#33158).
                 let drawn = egui::containers::AreaState { size: before.size, ..state };
                 state.set_left_top_pos(drawn.left_top_pos());
+                let layer = shown.response.layer_id;
+                ctx.memory_mut(|mem| mem.areas_mut().set_state(layer, state));
+            }
+            // The first frame only measures the window: egui keeps it on the screen with a guessed
+            // size, usually far larger, which pushes a window placed near an edge away from it.
+            // Ask for the place again, now that the size is known.
+            if first
+                && let Some((_, pos)) = self.placed
+                && let Some(mut state) = egui::containers::AreaState::load(ctx, self.id)
+            {
+                state.pivot_pos = Some(pos);
                 let layer = shown.response.layer_id;
                 ctx.memory_mut(|mem| mem.areas_mut().set_state(layer, state));
             }
