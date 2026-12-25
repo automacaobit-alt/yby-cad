@@ -36,7 +36,7 @@ function Fazer-Msi([string]$exe, [string]$versao, [string]$msi) {
   Copy-Item $dll.FullName $pasta
   foreach ($f in 'LICENSE-MIT', 'LICENSE-APACHE', 'NOTICE', 'THIRD-PARTY-LICENSES.txt', 'ATTRIBUTION.md') { Copy-Item (Join-Path $Raiz $f) $pasta }
   $janela = Join-Path $Raiz 'assets/platforms/windows'
-  wix build (Join-Path $janela 'yby-cad.wxs') -arch x64 -culture pt-BR `
+  wix build (Join-Path $janela 'yby-cad.wxs') -arch x64 -culture pt-BR -loc (Join-Path $janela 'yby-cad.pt-br.wxl') `
     -ext WixToolset.UI.wixext -ext WixToolset.Util.wixext `
     -d "Version=$versao" -d "BinDir=$pasta" -d "ImagesDir=$janela" `
     -d "IconPath=$(Join-Path $Raiz 'assets/icons/app/windows/exports/solidcraft.ico')" `

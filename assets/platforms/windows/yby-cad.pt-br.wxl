@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Textos do assistente do YBY CAD que trocam os do WixUI: um nao cabia na tela, e o outro
+     mostrava os campos vazios ([1], [9], [6]) enquanto os arquivos eram copiados. -->
+<WixLocalization Culture="pt-BR" Codepage="1252" xmlns="http://wixtoolset.org/schemas/v4/wxl">
+  <String Id="InstallDirDlgDescription" Value="Clique em Avançar para usar esta pasta ou em Alterar para trocar." />
+  <String Id="ProgressTextInstallFiles" Value="Copiando os arquivos do programa" />
+  <String Id="ProgressTextInstallFilesTemplate" Value="..." />
+</WixLocalization>

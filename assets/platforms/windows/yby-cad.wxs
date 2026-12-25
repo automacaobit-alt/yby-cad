@@ -46,6 +46,8 @@
     <WixVariable Id="WixUIBannerBmp" Value="$(var.ImagesDir)\yby-faixa.bmp" />
     <!-- Sem a pagina de licenca: MIT ou Apache-2.0, nada para aceitar. -->
     <ui:WixUI Id="WixUI_InstallDir" InstallDirectory="INSTALLFOLDER" />
+    <!-- Os textos do andamento e dos erros em portugues, com os de yby-cad.pt-br.wxl. -->
+    <UIRef Id="WixUI_ErrorProgressText" />
     <UI>
       <Publish Dialog="WelcomeDlg" Control="Next" Event="NewDialog" Value="InstallDirDlg" Order="2" Condition="NOT Installed" />
       <Publish Dialog="InstallDirDlg" Control="Back" Event="NewDialog" Value="WelcomeDlg" Order="2" />
