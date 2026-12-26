@@ -132,11 +132,15 @@ jobs:
       fail-fast: false
       matrix:
         include:
+          # Separado do motor: os tres pacotes juntos derrubavam a maquina ao compilar.
           - nome: exportar e abrir
-            pacotes: -p solidcraft-io -p solidcraft-kernel-solidcore -p solidcraft-engine --lib
+            pacotes: -p solidcraft-io -p solidcraft-kernel-solidcore --lib
             filtro: >-
               (package(solidcraft-io) & not test(/^dxf_out|^svg/)) |
               test(/step|iges|export|stl|obj|threemf|3mf|glb|urdf|sdf|mjcf|pdf|native_cad|cmd::file|provenance|frame_cope/)
+          - nome: exportar e abrir pelo motor
+            pacotes: -p solidcraft-engine --lib
+            filtro: test(/step|iges|export|stl|obj|threemf|3mf|glb|urdf|sdf|mjcf|pdf|native_cad|cmd::file|provenance|frame_cope/)
           - nome: desenho tecnico
             pacotes: -p solidcraft-doc -p solidcraft-engine --lib
             filtro: test(/drawing|title_block|drafting/)
