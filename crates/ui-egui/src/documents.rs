@@ -1858,7 +1858,9 @@ pub fn view_rename(app: &mut SolveApp, id: u64, name: &str) -> bool {
 /// Start typing a new name for the view `id` of the shown design in its sub-tab, with the name as
 /// it is. False when there is no such view.
 pub fn view_rename_start(app: &mut SolveApp, id: u64) -> bool {
-    let Some(name) = app.docs.views.get(id).map(|view| view.name.clone()) else { return false };
+    let Some(name) = app.docs.views.get(id).map(|view| crate::sheet_views::shown_name(Some(&app.session), app.docs.views.views(), view)) else {
+        return false;
+    };
     app.docs.view_rename = Some(ViewRename { view: id, text: name, focused: false, session: app.session.uid });
     true
 }
@@ -4603,6 +4605,7 @@ pub fn tabs(app: &mut SolveApp, ui: &mut egui::Ui, r: Rect, x0: f32, x1: f32) {
                         (
                             {
                                 let mut view = view.clone();
+                                view.name = crate::sheet_views::shown_name(Some(&app.session), set.views(), &view);
                                 if sketch_mark
                                     && view.editing.is_some()
                                     && let Some(name) = crate::sketch_view::name(app, view.id)
@@ -4618,7 +4621,9 @@ pub fn tabs(app: &mut SolveApp, ui: &mut egui::Ui, r: Rect, x0: f32, x1: f32) {
                     })
                     .collect()
             } else {
-                views_info(app, design).into_iter().map(|(view, active)| (view, active, false, None)).collect()
+                let views = views_of(app, design).map(ViewSet::views).unwrap_or_default();
+                let shown = |view: DesignView| DesignView { name: crate::sheet_views::shown_name(None, views, &view), ..view };
+                views_info(app, design).into_iter().map(|(view, active)| (shown(view), active, false, None)).collect()
             }
         })
         .collect();
@@ -8718,6 +8723,30 @@ mod tests {
         h.frames(2);
         assert_eq!((h.app.docs.closing, h.app.session.revision), (None, revision), "the start page has nothing to close");
         assert!(h.app.home.open);
+    }
+
+    /// A sheet's tab is called what the browser calls the sheet, a view that shows a sheet another
+    /// tab shows too keeps its number, and a name someone typed stays.
+    #[test]
+    fn a_sheets_tab_has_the_sheets_name() {
+        crate::i18n::install();
+        let mut h = crate::scenario::Harness::new();
+        h.app.home.open = false;
+        h.app.preferences.language = "pt-BR".into();
+        let _portuguese = solidcraft_ui_text::scope("pt-BR");
+        h.app.run("solid.box", json!({"length": 10, "width": 10, "height": 10})).unwrap();
+        h.app.run("drawing.create", json!({})).unwrap();
+        h.frames(2);
+        let names = |h: &crate::scenario::Harness| -> Vec<String> {
+            let views = h.app.docs.views.views();
+            views.iter().map(|view| crate::sheet_views::shown_name(Some(&h.app.session), views, view)).collect()
+        };
+        assert_eq!(names(&h), ["Modelo", "Folha 1"]);
+        let sheet = h.app.docs.views.views()[1].id;
+        view_duplicate(&mut h.app, sheet).unwrap();
+        assert_eq!(names(&h), ["Modelo", "Folha 1", "Folha 2"], "two tabs of one sheet are told apart");
+        assert!(view_rename(&mut h.app, sheet, "Sheet metal"));
+        assert_eq!(names(&h)[1], "Sheet metal");
     }
 
     /// #31816: Ctrl+W on a drawing sheet closes the view shown, as on the model: the key used to

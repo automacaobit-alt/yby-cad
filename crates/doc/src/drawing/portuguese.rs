@@ -1,6 +1,6 @@
 //! The built-in templates' words in Portuguese: a drawing whose language is Portuguese has the
 //! built-in title block's labels, the general tolerances, the document type and the names of new
-//! sheets in it, and writes its dimensions with a decimal comma. Only the built-ins' own English
+//! sheets in it, names the built-in materials in it, and writes its numbers with a decimal comma. Only the built-ins' own English
 //! words are replaced, so what a person typed or a company's template says is kept.
 
 use std::sync::Arc;
@@ -9,6 +9,7 @@ use solidcraft_geom::title_block::TitleBlock;
 
 use super::Drawing;
 use super::template::{ASSEMBLY_NOTE, ASSEMBLY_TYPE, PART_NOTE, PART_TYPE};
+use crate::display_units::DecimalMarker;
 use crate::drafting_profile::DraftingProfile;
 
 /// The built-in block's labels, by cell. Each fits its cell as the English one does.
@@ -41,6 +42,24 @@ const TEXTS: [(&str, &str); 4] = [
     (ASSEMBLY_TYPE, "Conjunto"),
 ];
 
+/// The built-in materials' names; the default one is what a part has until one is chosen. A name
+/// that is the same word (PLA) isn't listed.
+const MATERIALS: [(&str, &str); 13] = [
+    (crate::DEFAULT_MATERIAL, "Não definido"),
+    ("Steel", "Aço"),
+    ("Stainless Steel", "Aço inoxidável"),
+    ("Aluminum", "Alumínio"),
+    ("Brass", "Latão"),
+    ("Copper", "Cobre"),
+    ("Titanium", "Titânio"),
+    ("Cast Iron", "Ferro fundido"),
+    ("ABS Plastic", "Plástico ABS"),
+    ("Nylon", "Náilon"),
+    ("Polycarbonate", "Policarbonato"),
+    ("Oak", "Carvalho"),
+    ("Glass", "Vidro"),
+];
+
 /// The built-in profile that writes numbers with a decimal comma.
 const COMMA_PROFILE: &str = "iso_129_1";
 
@@ -52,6 +71,18 @@ pub fn is(language: &str) -> bool {
 /// What the sheet numbered `n` of a drawing in `language` is called until it is given a name.
 pub fn sheet_name(language: &str, n: usize) -> String {
     if is(language) { format!("Folha {n}") } else { format!("Sheet {n}") }
+}
+
+/// What a drawing in `language` calls the material `name`: a built-in one in its words when that is
+/// Portuguese, any other as it is named.
+pub fn material<'a>(language: &str, name: &'a str) -> &'a str {
+    MATERIALS.iter().find(|(english, _)| is(language) && *english == name).map_or(name, |(_, own)| own)
+}
+
+/// `number`, written with a decimal point, as `d` writes it: with a comma when it is in Portuguese
+/// and its dimensions have one.
+pub fn number(d: &Drawing, number: String) -> String {
+    if is(&d.language) && d.drafting_profile().number.marker == DecimalMarker::Comma { number.replace('.', ",") } else { number }
 }
 
 /// `block` with the built-in labels in `language`, when that is Portuguese.

@@ -3418,6 +3418,7 @@ mod tests {
         let id = placed["view"].as_str().and_then(solidcraft_engine::doc::ids::decode).unwrap();
         let drawing = h.app.session.drawing("drawing.inspect").unwrap();
         assert!(matches!(drawing.view(id).unwrap().kind, ViewKind::Pictorial { axonometry: Axonometry::Isometric, .. }));
+        assert_eq!(browser::given_view_name(&h.app, drawing, drawing.view(id).unwrap(), 2), h.app.tr_by_id("cmd.view_isometric"));
         let basis = drawing.resolve_view(id).unwrap().basis;
         let direction = basis.y.cross(basis.x);
         let near = |got: &serde_json::Value, want: [f64; 3]| {

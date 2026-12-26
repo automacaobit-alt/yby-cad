@@ -622,5 +622,9 @@ pub(crate) fn given_view_name(app: &SolveApp, drawing: &Drawing, view: &View, nu
         };
         return app.tr_by_id(key).to_string();
     }
+    // Placed on a diagonal of its parent, its direction isn't one of the named ones to the last bit.
+    if matches!(&view.kind, ViewKind::Pictorial { axonometry, .. } if axonometry.is_isometric()) {
+        return app.tr_by_id("cmd.view_isometric").to_string();
+    }
     tr!("ui.drawing_browser_view", number = &number.to_string())
 }

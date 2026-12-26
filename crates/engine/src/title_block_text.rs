@@ -17,8 +17,8 @@
 use cad_values::Vec2;
 use solidcraft_doc::Document;
 use solidcraft_doc::bom::{Mass, Tree};
-use solidcraft_doc::drawing::Drawing;
 use solidcraft_doc::drawing::fields::{Component, Documented, SHEET_METAL, SheetBody, SheetMetal, Values};
+use solidcraft_doc::drawing::{Drawing, portuguese};
 use solidcraft_geom::cell::{Content, HAlign, Part, Source, Warning, place_lines};
 use solidcraft_geom::drawing_sheet::{LabelAlign, SheetLayout};
 use solidcraft_geom::paper::text::{Font, TextRun};
@@ -92,6 +92,10 @@ pub fn shown_with(s: &Session, tree: &mut Tree<'_>, d: &Drawing, at: usize, mut 
         .cells
         .iter()
         .filter_map(|cell| match &cell.kind {
+            // In Portuguese a cell that names no unit shows a light part's mass in grams, not "0,03 kg".
+            CellKind::Text(text) if text.image.is_none() && text.mass_unit.is_none() && portuguese::is(&d.language) => {
+                Some((&cell.name, &text.content, MassUnit::Auto))
+            }
             CellKind::Text(text) if text.image.is_none() => Some((&cell.name, &text.content, text.mass_unit())),
             _ => None,
         })
@@ -166,7 +170,8 @@ impl<'a> SheetValues<'a> {
         let weighed = id.filter(|_| weighs && matches!(design, Some(Some(design)) if std::ptr::eq(design, s)));
         let (mass, materials) = weighed.and_then(|id| tree.component(id).ok()).unzip();
         let grams = mass.and_then(|mass| if let Mass::Grams(grams) = mass { Some(grams) } else { None });
-        let material = materials.filter(|m| !m.is_empty()).map(|m| m.join("; "));
+        let material =
+            materials.filter(|m| !m.is_empty()).map(|m| m.iter().map(|name| portuguese::material(&d.language, name)).collect::<Vec<_>>().join("; "));
         let sheet = match (design, id) {
             (Some(Some(design)), Some(id)) if sheets => Some(sheet_metal(design, d, id)),
             _ => None,
@@ -175,7 +180,7 @@ impl<'a> SheetValues<'a> {
     }
 
     fn with<R>(&self, unit: MassUnit, answer: impl FnOnce(&Values) -> R) -> R {
-        let mass = self.grams.map(|grams| format_mass(grams, unit));
+        let mass = self.grams.map(|grams| portuguese::number(self.drawing, format_mass(grams, unit)));
         let component = match (self.design, self.id) {
             (Some(Some(design)), Some(id)) => documented(&design.doc, id, self.material.as_deref(), mass.as_deref(), self.sheet.as_ref())
                 .map_or(Documented::Gone, Documented::Present),

@@ -3,7 +3,7 @@ use crate::cmd::{Part, command_specs, find_command};
 use crate::tests::Folder;
 use cad_geom::det::DetMath;
 use solidcraft_derive::json;
-use solidcraft_doc::drawing::{Units, Updates, template};
+use solidcraft_doc::drawing::{Units, Updates, portuguese, template};
 use solidcraft_doc::ids::IdSource;
 use solidcraft_geom::cell::Projection;
 use solidcraft_geom::prelude::*;
@@ -5843,5 +5843,33 @@ fn a_drawing_in_portuguese_has_a_portuguese_title_block() {
         assert_eq!(labels(&s, 1), own[..12], "{name}");
         run(&mut s, "drawing.template.apply", json!({"template": "iso-a2-part"}));
         assert_eq!((labels(&s, 0), labels(&s, 1)), (own.clone(), own), "{name}");
+    }
+}
+
+/// A drawing in Portuguese names the built-in materials in it, says when none is chosen, and shows
+/// a light part's mass in grams with a decimal comma; in English it reads as it always did.
+#[test]
+fn a_drawing_in_portuguese_names_the_material_and_writes_the_mass_with_a_comma() {
+    let shown = |language: &str, material: Option<&str>, length: f64| -> (String, String) {
+        let mut s = Session::default();
+        run(&mut s, "solid.box", json!({"length": length, "width": 10, "height": 10, "body_name": "Part"}));
+        if let Some(material) = material {
+            run(&mut s, "material.assign", json!({"bodies": ["Part"], "material": material}));
+        }
+        let made = run(&mut s, "drawing.create", json!({"language": language}));
+        let cells = made["sheets"][0]["title_block_cells"].as_array().unwrap();
+        let text = |name: &str| cells.iter().find(|cell| cell["name"] == name).unwrap()["text"].as_str().unwrap().to_string();
+        (text("material"), text("mass"))
+    };
+    let pair = |material: &str, mass: &str| (material.to_string(), mass.to_string());
+    assert_eq!(shown("pt-BR", None, 100.0), pair("Não definido", "12,9 g"));
+    assert_eq!(shown("pt-BR", Some("PLA"), 100.0), pair("PLA", "12,4 g"));
+    assert_eq!(shown("pt-BR", Some("Steel"), 2000.0), pair("Aço", "1,57 kg"));
+    assert_eq!(shown("en", Some("Steel"), 2000.0), pair("Steel", "1.57 kg"));
+    assert_eq!(shown("en", Some("PLA"), 100.0), pair("PLA", "0.01 kg"));
+    // Every built-in material has a name in Portuguese.
+    for (name, ..) in solidcraft_doc::MATERIALS {
+        assert_eq!(portuguese::material("pt-BR", name) == *name, *name == "PLA", "{name}");
+        assert_eq!(portuguese::material("en", name), *name);
     }
 }

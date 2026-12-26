@@ -19,6 +19,28 @@ pub(crate) fn resolve_for_session(session: &solidcraft_engine::Session, subject:
     owners.next().is_none().then_some((owner.id, sheet))
 }
 
+/// What the sub-tab of `view`, one of `views`, says: the name it was given, else its default name in
+/// the interface's language. A Sheet view that has its sheet to itself is called what the sheet is
+/// (in `session`, when that is open), as the browser calls it.
+pub(crate) fn shown_name(session: Option<&solidcraft_engine::Session>, views: &[DesignView], view: &DesignView) -> String {
+    let word = crate::documents::kind_word(view.kind);
+    let Some(rest) = view.name.strip_prefix(word) else { return view.name.clone() };
+    let number = rest.strip_prefix(' ').unwrap_or_default();
+    if !rest.is_empty() && (number.is_empty() || !number.bytes().all(|c| c.is_ascii_digit())) {
+        return view.name.clone();
+    }
+    if view.kind == ViewKind::Sheet
+        && views.iter().filter(|other| other.kind == ViewKind::Sheet && other.subject == view.subject).count() == 1
+        && let Some(session) = session
+        && let Some((drawing, sheet)) = resolve_for_session(session, view.subject.as_deref())
+        && let Some(sheet) = session.doc.drawing(drawing).and_then(|drawing| drawing.sheets.iter().find(|record| record.id == sheet))
+    {
+        return sheet.name.clone();
+    }
+    let word = crate::i18n::tr_dyn(word);
+    if number.is_empty() { word } else { format!("{word} {number}") }
+}
+
 /// Whether a Sheet view's subject names a sheet the design no longer has: deleted, not merely
 /// ambiguous (that stays an error to show). Subjects that are not sheet ids never count.
 fn gone(session: &solidcraft_engine::Session, view: &DesignView) -> bool {

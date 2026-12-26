@@ -24,7 +24,7 @@ use cad_values::Vec2;
 use solidcraft_doc::bom::{self, Tree};
 use solidcraft_doc::drawing::balloon::balloons_by_row;
 use solidcraft_doc::drawing::table::{Corner, Kind, Place, SheetTable};
-use solidcraft_doc::drawing::{Drawing, Sheet};
+use solidcraft_doc::drawing::{Drawing, Sheet, portuguese};
 use solidcraft_geom::Aabb2;
 use solidcraft_geom::cell::{HAlign, Part};
 use solidcraft_geom::paper::text::Font;
@@ -224,6 +224,12 @@ fn rows_of(s: &Session, d: &Drawing, record: &SheetTable) -> std::result::Result
     for row in &mut rows {
         let count = row.fields.get("item").and_then(|item| counts.get(item)).copied().unwrap_or(0);
         row.fields.insert(BALLOONED.to_string(), count.to_string());
+        if let Some(material) = row.fields.get_mut("material") {
+            *material = material.split("; ").map(|name| portuguese::material(&d.language, name)).collect::<Vec<_>>().join("; ");
+        }
+        if let Some(mass) = row.fields.get_mut("mass") {
+            *mass = portuguese::number(d, std::mem::take(mass));
+        }
     }
     Ok(rows)
 }
