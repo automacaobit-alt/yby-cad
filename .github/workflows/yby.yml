@@ -132,22 +132,25 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          # Separado do motor: os tres pacotes juntos derrubavam a maquina ao compilar.
+          # Compilar os testes do motor quase esgota a memoria: uma maquina so para ele, um
+          # trabalho por vez, e todos os testes dele nela. Em tres maquinas, varias caiam.
           - nome: exportar e abrir
+            trabalhos: 2
             pacotes: -p solidcraft-io -p solidcraft-kernel-solidcore --lib
             filtro: >-
               (package(solidcraft-io) & not test(/^dxf_out|^svg/)) |
               test(/step|iges|export|stl|obj|threemf|3mf|glb|urdf|sdf|mjcf|pdf|native_cad|cmd::file|provenance|frame_cope/)
-          - nome: exportar e abrir pelo motor
-            pacotes: -p solidcraft-engine --lib
-            filtro: test(/step|iges|export|stl|obj|threemf|3mf|glb|urdf|sdf|mjcf|pdf|native_cad|cmd::file|provenance|frame_cope/)
-          - nome: desenho tecnico
-            pacotes: -p solidcraft-doc -p solidcraft-engine --lib
-            filtro: test(/drawing|title_block|drafting/)
-          - nome: movimento
+          - nome: motor, com exportar, desenho tecnico e movimento
+            trabalhos: 1
             pacotes: -p solidcraft-doc -p solidcraft-dynamics -p solidcraft-engine --lib
-            filtro: test(/motion|joint|contact|assembl|ribbon|script_api|schema|registry|control_pending/) | package(solidcraft-dynamics)
+            filtro: >-
+              (package(solidcraft-engine) &
+              test(/step|iges|export|stl|obj|threemf|3mf|glb|urdf|sdf|mjcf|pdf|native_cad|cmd::file|provenance|frame_cope/)) |
+              test(/drawing|title_block|drafting/) |
+              test(/motion|joint|contact|assembl|ribbon|script_api|schema|registry|control_pending/) |
+              package(solidcraft-dynamics)
           - nome: janela de abrir
+            trabalhos: 2
             pacotes: -p solidcraft-ui-egui --test integration --test scenarios
             filtro: test(/stand_up_offer|disclosure_render|step|export|save|open|roundtrip/)
     env:
@@ -189,7 +192,7 @@ jobs:
         run: python3 -I scripts/ci/warm_target.py prepare --target target
       - name: Compilar os testes
         timeout-minutes: 290
-        run: nice -n 19 ionice -c 3 cargo nextest run ${{ matrix.pacotes }} --cargo-profile ci --locked --no-run --build-jobs 2
+        run: nice -n 19 ionice -c 3 cargo nextest run ${{ matrix.pacotes }} --cargo-profile ci --locked --no-run --build-jobs ${{ matrix.trabalhos }}
       - name: Rodar os testes
         run: >-
           cargo nextest run ${{ matrix.pacotes }} --cargo-profile ci --locked --build-jobs 1 --profile ci --no-fail-fast
