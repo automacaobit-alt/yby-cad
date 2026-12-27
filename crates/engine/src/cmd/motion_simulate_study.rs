@@ -102,7 +102,7 @@ fn run(s: &mut Session, p: &Value) -> Result<Value> {
     if loose.is_empty() && !tracks.iter().any(|t| t.range > STILL) {
         return Err(bad(
             CMD,
-            "nothing moves in this run: the parts are at rest where they are. Drive a joint to another position first, or choose another gravity direction",
+            "nothing moves in this run: the parts are at rest where they are. Drive a joint to another position first, choose another gravity direction, or lower the friction",
         ));
     }
     let last = samples.len().saturating_sub(1).max(1);

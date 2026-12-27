@@ -1646,8 +1646,15 @@ fn motion_study_rows(app: &mut SolveApp, host: &mut impl ToolBody, k: &mut Mo, i
     let total = steps.trim().parse::<u32>().unwrap_or(100).clamp(1, 100_000);
     let moving = joints_moving(app);
     if moving.is_empty() {
-        host.show([Field::hint("ms_no_moving_joints", solidcraft_ui_text::tr_label("no joint that moves yet"))]);
-        if tracks.is_empty() && !moves_loose_parts(&app.session, study.as_deref()) {
+        let loose = moves_loose_parts(&app.session, study.as_deref());
+        if app.session.doc.assembly.studies.is_empty() {
+            host.show([Field::hint("ms_no_study", tr!("ui.motion_no_study"))]);
+        }
+        // A study of loose parts plays without a joint: the hint would only read as a fault.
+        if !loose {
+            host.show([Field::hint("ms_no_moving_joints", solidcraft_ui_text::tr_label("no joint that moves yet"))]);
+        }
+        if tracks.is_empty() && !loose {
             return enter;
         }
     }
@@ -2138,6 +2145,18 @@ mod tests {
         };
         let asked = sent(&h);
         assert_eq!((asked["bounce"].as_f64(), asked["friction"].as_f64()), (Some(BOUNCE / 100.0), Some(FRICTION)), "{asked}");
+        // A run in which everything rests says so in the language of the window.
+        let refused = |change: &str, value: Value| {
+            let mut asked = asked.clone();
+            asked[change] = value;
+            h.app.session.scratch().execute("motion.simulate_study", &asked).unwrap_err().to_string()
+        };
+        let (resting, long) = (refused("gravity", json!([0, 0, 0])), refused("duration", json!(9000)));
+        {
+            let _scope = solidcraft_ui_text::scope("pt-BR");
+            assert_eq!(crate::i18n::tr_engine_error(&resting), tr!("motion.error.nothing_moves"), "{resting}");
+            assert_eq!(crate::i18n::tr_engine_error(&long), tr!("motion.error.too_many_steps", steps = "9999"), "{long}");
+        }
         h.frames(1);
         h.step(&json!({"click": {"handle": "dialog:ok"}})).unwrap();
         h.settle();

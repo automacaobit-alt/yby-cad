@@ -726,6 +726,11 @@ pub fn tr_engine_error(error: &str) -> String {
             "This geometry comes after the sketch in the timeline. Choose earlier geometry or use a later sketch.",
             "sketch.error.geometry_later_in_timeline",
         ),
+        ("nothing can move: every rigid group is grounded or tied to the ground", "motion.error.nothing_can_move"),
+        (
+            "nothing moves in this run: the parts are at rest where they are. Drive a joint to another position first, choose another gravity direction, or lower the friction",
+            "motion.error.nothing_moves",
+        ),
     ] {
         if text == english {
             return tr_by_id(id).to_string();
@@ -752,6 +757,11 @@ pub fn tr_engine_error(error: &str) -> String {
     }
     if text == "joint limit minimum must not exceed maximum" {
         return tr!("joint.error.limit_order").to_string();
+    }
+    if let Some(steps) =
+        text.strip_prefix("the study would have more than ").and_then(|rest| rest.strip_suffix(" steps: take a shorter duration or fewer fps"))
+    {
+        return tr!("motion.error.too_many_steps", steps = steps);
     }
     if text == "nothing to break at there" {
         return tr!("sketch.error.nothing_to_break").to_string();
