@@ -2,6 +2,7 @@
 //! from, a drag into a body cuts and stays a Cut past the far side, and explicit choices win.
 use crate::dialogs::{Dialog, Kind};
 use crate::scenario::Harness;
+use cad_values::Vec3;
 use serde_json::json;
 use solidcraft_engine::geom::prelude::*;
 
