@@ -1727,3 +1727,33 @@ fn ok_that_adopts_a_computed_result_drops_an_earlier_notices_undo() {
         assert!(!h.app.status.as_ref().is_some_and(|(text, ..)| text.contains("an earlier move")), "{wait:?}: {:?}", h.app.status);
     }
 }
+
+/// A simulation computes beside the window, starts from where the parts are shown, and its study
+/// opens playing once it is in.
+#[test]
+fn a_simulation_computes_off_the_window_thread_then_plays() {
+    use crate::dialogs::Kind;
+    use crate::dialogs_motion::Mo;
+    let mut h = Harness::new();
+    h.app.home.open = false;
+    for (name, size, corner) in [("Floor", [200, 200, 10], [-100, -100, -10]), ("Box", [20, 20, 20], [-10, -10, 50])] {
+        h.app.run("component.activate", json!({"component": "root"})).unwrap();
+        h.app.run("component.create", json!({"name": name, "grounded": name == "Floor"})).unwrap();
+        h.app.run("solid.box", json!({"length": size[0], "width": size[1], "height": size[2], "corner": corner})).unwrap();
+    }
+    h.app.apply_off_thread = Some(Duration::ZERO);
+    h.app.start("motion.simulate_study");
+    h.frames(3);
+    if let Some(Kind::Motion(Mo::Simulate { seconds, gravity, .. })) = h.app.dialog.as_mut().map(|d| &mut d.kind) {
+        (*seconds, *gravity) = (0.5, 0);
+    }
+    h.step(&json!({"click": {"handle": "dialog:ok"}})).unwrap();
+    assert!(h.app.applying.is_some(), "computing beside the window: {:?}", h.app.status);
+    until_applied(&mut h);
+    let studies = &h.app.session.doc.assembly.studies;
+    assert_eq!((studies.len(), studies[0].loose.parts.len()), (1, 1), "{:?}", h.app.status);
+    let Some(Kind::Motion(Mo::MotionStudy { playing, .. })) = h.app.dialog.as_ref().map(|d| &d.kind) else {
+        panic!("the study did not open: {:?}", h.app.status);
+    };
+    assert!(*playing);
+}

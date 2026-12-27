@@ -369,9 +369,10 @@ fn run(s: &mut Session, p: &Value) -> Result<Value> {
     }
     let mut contact_warnings = Vec::new();
     let meeting = if params.contact.unwrap_or(false) { contact::between(s, &map, &mut contact_warnings)? } else { None };
+    let stop = solidcraft_doc::progress::cancelled;
     let ran = match &meeting {
-        Some(m) => dyn_::simulate_with_contacts(&model, &settings, &m.contacts).map(|(t, r)| (t, Some(m.report(&r, &mut contact_warnings)))),
-        None => dyn_::simulate(&model, &settings).map(|t| (t, None)),
+        Some(m) => dyn_::simulate_until(&model, &settings, Some(&m.contacts), &stop).map(|(t, r)| (t, Some(m.report(&r, &mut contact_warnings)))),
+        None => dyn_::simulate_until(&model, &settings, None, &stop).map(|(t, _)| (t, None)),
     };
     let (traj, met) = ran.map_err(|e| {
         let unsolvable =

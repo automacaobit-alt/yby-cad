@@ -56,6 +56,7 @@ pub use endstop::ImpactOn;
 pub use endstop::MAX_IMPACTS;
 pub use endstop::StopLaw;
 pub use integrate::simulate;
+pub use integrate::simulate_until;
 pub use integrate::simulate_with_contacts;
 pub use math::Mat3;
 pub use math::Quat;
@@ -101,6 +102,8 @@ pub enum DynamicsError {
     StepTooSmall { time: f64 },
     #[error("the run needs more than the step limit (stopped at t = {time} s)")]
     StepLimit { time: f64 },
+    #[error("the simulation was stopped")]
+    Stopped,
 }
 
 pub type Result<T> = std::result::Result<T, DynamicsError>;

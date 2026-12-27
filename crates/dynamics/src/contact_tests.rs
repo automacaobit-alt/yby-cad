@@ -295,3 +295,15 @@ fn hostile_shapes_are_refused_or_harmless() {
     open.triangles.truncate(5);
     assert!(run(open, 1).is_ok(), "an open mesh");
 }
+
+#[test]
+fn a_run_told_to_stop_gives_up() {
+    let model = falling(vec![brick(1.0, cube(20.0), Vec3::new(0.0, 0.0, 60.0))]);
+    let steps = std::cell::Cell::new(0);
+    let stop = || {
+        steps.set(steps.get() + 1);
+        steps.get() > 5
+    };
+    let r = simulate_until(&model, &Settings::rk4(1.0, 1e-3, 0.1), None, &stop);
+    assert!(matches!(r, Err(DynamicsError::Stopped)) && steps.get() == 6, "{r:?}");
+}

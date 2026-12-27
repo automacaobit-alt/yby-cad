@@ -102,6 +102,8 @@ struct Pending {
 struct Run<'a> {
     sys: &'a System,
     settings: &'a Settings,
+    /// Whether to give the run up.
+    stop: &'a dyn Fn() -> bool,
     stats: Stats,
     /// What each impact did, as it is found.
     impacts: Vec<Impact>,
@@ -311,6 +313,9 @@ impl Run<'_> {
     }
 
     fn count_step(&mut self, t: f64) -> Result<()> {
+        if (self.stop)() {
+            return Err(DynamicsError::Stopped);
+        }
         if self.stats.steps + self.stats.rejected >= MAX_STEPS {
             return Err(DynamicsError::StepLimit { time: t });
         }
@@ -425,7 +430,7 @@ impl Run<'_> {
 /// Simulates `model` for `settings.duration`, returning the states at every output interval
 /// (the first at t = 0, after the start has been projected onto the joints).
 pub fn simulate(model: &Model, settings: &Settings) -> Result<Trajectory> {
-    run_model(model, settings, None).map(|(trajectory, _)| trajectory)
+    run_model(model, settings, None, &|| false).map(|(trajectory, _)| trajectory)
 }
 
 /// [`simulate`], with the bodies' shapes kept from passing through each other. A contact is hard:
@@ -433,16 +438,28 @@ pub fn simulate(model: &Model, settings: &Settings) -> Result<Trajectory> {
 /// (no friction) and push each other on. The joints' reactions and the drives' efforts at the
 /// samples leave out what the contacts push.
 pub fn simulate_with_contacts(model: &Model, settings: &Settings, contacts: &Contacts) -> Result<(Trajectory, ContactReport)> {
-    run_model(model, settings, Some(contacts))
+    run_model(model, settings, Some(contacts), &|| false)
 }
 
-fn run_model(model: &Model, settings: &Settings, contacts: Option<&Contacts>) -> Result<(Trajectory, ContactReport)> {
+/// [`simulate`] or [`simulate_with_contacts`], given up ([`DynamicsError::Stopped`]) once `stop`
+/// says so: it is asked at every step.
+pub fn simulate_until(
+    model: &Model,
+    settings: &Settings,
+    contacts: Option<&Contacts>,
+    stop: &dyn Fn() -> bool,
+) -> Result<(Trajectory, ContactReport)> {
+    run_model(model, settings, contacts, stop)
+}
+
+fn run_model(model: &Model, settings: &Settings, contacts: Option<&Contacts>, stop: &dyn Fn() -> bool) -> Result<(Trajectory, ContactReport)> {
     settings.validate()?;
     let sys = System::new(model, settings.baumgarte)?;
     let mut y = sys.initial_state(model)?;
     let mut run = Run {
         sys: &sys,
         settings,
+        stop,
         stats: Stats::default(),
         impacts: Vec::new(),
         episodes: (0..sys.stop_count()).map(|_| None).collect(),
