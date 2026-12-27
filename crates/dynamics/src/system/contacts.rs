@@ -19,6 +19,7 @@ use crate::math::Quat;
 use crate::model::MAX_MAGNITUDE;
 use crate::system::RANK_TOL;
 use crate::{DynamicsError, Result};
+use solidcraft_geom::Vec3Geom;
 use solidcraft_kernel_api::Vec3;
 
 /// Shapes within this (mm) of each other after the push touch: their speeds are matched.

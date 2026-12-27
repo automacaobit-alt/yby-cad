@@ -17,7 +17,7 @@ use std::cell::Cell;
 use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};
-use solidcraft_geom::{Aabb3, Bvh};
+use solidcraft_geom::{Aabb3, Bvh, Vec3Geom};
 use solidcraft_kernel_api::Vec3;
 
 use crate::math::Mat3;
@@ -264,8 +264,16 @@ impl Shape {
             let [p, q] = *line;
             next.entry(p).or_default().push(q);
             next.entry(q).or_default().push(p);
-            // An edge of an open mesh, or one more than two faces share, has no inside to tell.
-            let [(f, _), (g, across)] = side.as_slice() else { continue };
+            // An edge of an open mesh, or one more than two faces share, has no inside to tell: only
+            // its ends are taken.
+            let [(f, _), (g, across)] = side.as_slice() else {
+                for end in line {
+                    if let Some(s) = sharp.get_mut(*end) {
+                        *s = true;
+                    }
+                }
+                continue;
+            };
             let (Some(f), Some(g)) = (faces.get(*f), faces.get(*g)) else { continue };
             let bent = f.normal.dot(g.normal) < 1.0 - FLAT;
             if bent && (at(*across) - at(p)).dot(f.normal) < 0.0 {

@@ -3,6 +3,7 @@
 //! that can't be kept apart.
 
 use cad_geom::det::DetMath;
+use solidcraft_geom::Vec3Geom;
 use solidcraft_kernel_api::Vec3;
 
 use crate::*;
