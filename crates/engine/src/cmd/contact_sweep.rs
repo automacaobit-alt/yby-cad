@@ -78,12 +78,12 @@ pub(super) fn ran_out(e: &crate::EngineError) -> Option<&'static str> {
 }
 
 /// A body in the world, as a mesh ([`ContactGeometry::solids`]).
-pub(super) struct Solid {
-    pub(super) name: String,
+pub(crate) struct Solid {
+    pub(crate) name: String,
     /// The occurrence it is placed by, 0 for the design's own body.
-    pub(super) occurrence: u64,
-    pub(super) frame: Mat,
-    pub(super) mesh: Arc<Mesh>,
+    pub(crate) occurrence: u64,
+    pub(crate) frame: Mat,
+    pub(crate) mesh: Arc<Mesh>,
 }
 
 #[derive(Clone)]
@@ -379,7 +379,7 @@ pub(super) struct Spent {
 }
 
 #[derive(Clone)]
-pub(super) struct ContactGeometry {
+pub(crate) struct ContactGeometry {
     bodies: Vec<CachedBody>,
     /// Body indices, and the set members (occurrence id, name) they are under.
     pairs: Vec<(usize, usize, Member, Member)>,
@@ -681,7 +681,7 @@ impl ContactGeometry {
 
     /// The geometry of the bodies under `sets` (occurrence ids), paired as contact sets pair
     /// them: bodies under different members of one set.
-    pub(super) fn of_sets(s: &Session, sets: &[Vec<u64>]) -> Result<Self> {
+    pub(crate) fn of_sets(s: &Session, sets: &[Vec<u64>]) -> Result<Self> {
         if sets.is_empty() {
             return Ok(Self { bodies: Vec::new(), pairs: Vec::new(), step: f64::INFINITY, measured: Measured::default() });
         }
@@ -717,7 +717,7 @@ impl ContactGeometry {
     }
 
     /// The bodies as closed triangle meshes placed in the world of `s`, and the pairs of them (indices).
-    pub(super) fn solids(&self, s: &Session) -> Result<(Vec<Solid>, Vec<(usize, usize)>)> {
+    pub(crate) fn solids(&self, s: &Session) -> Result<(Vec<Solid>, Vec<(usize, usize)>)> {
         let solids = self
             .bodies
             .iter()
