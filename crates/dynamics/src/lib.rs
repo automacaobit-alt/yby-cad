@@ -9,7 +9,9 @@
 //! joint value ranges that stop and hold a value at its limit ([`Stop`]), and compliant
 //! end-stops and end-of-stroke dampers on joint values ([`StopLaw`], see `endstop.rs`);
 //! [`simulate`] returns a [`Trajectory`] of poses, joint values and rates, joint reactions and
-//! energies at a fixed output interval, with every impact on a stop ([`Impact`]). The assembly
+//! energies at a fixed output interval, with every impact on a stop ([`Impact`]).
+//! [`simulate_with_contacts`] also keeps the bodies' shapes from passing through each other
+//! ([`Contacts`], see `contact.rs`). The assembly
 //! layer maps occurrences and joints to it. [`loads`] has the mechanics of the loads on a body at
 //! one instant (wrenches, cuts by Newton–Euler, bolt groups) that a part's load case reads a run
 //! with.
@@ -26,6 +28,7 @@
 #![deny(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::unimplemented, clippy::todo, clippy::unreachable)]
 #![forbid(unsafe_code)]
 
+mod contact;
 mod endstop;
 mod integrate;
 mod linalg;
@@ -38,6 +41,14 @@ use serde::{Deserialize, Serialize};
 use solidcraft_geom::prelude::*;
 use solidcraft_kernel_api::Vec3;
 
+pub use contact::ContactPair;
+pub use contact::ContactReport;
+pub use contact::ContactShape;
+pub use contact::Contacts;
+pub use contact::FirstTouch;
+pub use contact::MAX_CONTACT_PAIRS;
+pub use contact::MAX_CONTACT_TRIANGLES;
+pub use contact::Skipped;
 pub use endstop::Bound;
 pub use endstop::DamperForce;
 pub use endstop::Impact;
@@ -45,6 +56,7 @@ pub use endstop::ImpactOn;
 pub use endstop::MAX_IMPACTS;
 pub use endstop::StopLaw;
 pub use integrate::simulate;
+pub use integrate::simulate_with_contacts;
 pub use math::Mat3;
 pub use math::Quat;
 pub use model::Anchor;
@@ -214,6 +226,8 @@ pub struct Trajectory {
     pub stop_energy: Vec<f64>,
 }
 
+#[cfg(test)]
+mod contact_tests;
 #[cfg(test)]
 mod endstop_tests;
 #[cfg(test)]

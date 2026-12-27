@@ -7,6 +7,7 @@
 //! step's start) and the kinetic energy it lost, which is counted as dissipated. A value that
 //! rests on a limit is met again only after it has left it.
 
+use crate::contact::{ContactReport, Contacts, Detector, FirstTouch, Pose};
 use crate::endstop::{Bound, Impact, ImpactOn, MAX_IMPACTS};
 use crate::model::{Integrator, MAX_MAGNITUDE, MAX_STEPS, Model, Settings};
 use crate::system::{StopPush, System};
@@ -43,6 +44,15 @@ const MIN_IMPACT_SPEED: f64 = 1e-6;
 
 /// A value within this (rad or mm) of a limit rests on it; one further inside has left it.
 const REST_TOL: f64 = 1e-6;
+
+/// Shapes further than this (mm) inside each other after a step's pushes are not apart.
+const INSIDE: f64 = 0.01;
+
+/// Shapes this near (mm) are kept from meeting while others are pushed.
+const NEAR_TOUCH: f64 = 0.05;
+
+/// Halvings of a step in which drives meet something that can't move, to where they do.
+const WAIT_HALVINGS: usize = 6;
 
 /// `y + Σ k_i · w_i · h`.
 fn combine(y: &[f64], ks: &[Vec<f64>], weights: &[f64], h: f64) -> Vec<f64> {
@@ -84,6 +94,12 @@ struct Pending {
     touched: Vec<(usize, Bound)>,
     /// The impacts among them.
     hits: Vec<Impact>,
+    /// The contact pairs that touch at the end, and how fast they came together.
+    met: Vec<(usize, f64)>,
+    /// How long the drives have waited, when that changed.
+    waited: Option<f64>,
+    /// Shapes were left passing into each other.
+    unresolved: bool,
 }
 
 struct Run<'a> {
@@ -96,6 +112,10 @@ struct Run<'a> {
     episodes: Vec<Option<events::Episode>>,
     /// Each rigid stop's ends (lower, upper): whether the value rests on it.
     resting: Vec<[bool; 2]>,
+    /// The shapes that may not pass through each other.
+    contacts: Option<Detector>,
+    /// What they did.
+    report: ContactReport,
 }
 
 fn side(bound: Bound) -> usize {
@@ -117,6 +137,7 @@ impl Run<'_> {
         if self.settings.projection {
             pending = self.project(prev, t0, y, t)?;
         }
+        self.keep_apart(prev, t0, y, t, &mut pending).map_err(|e| at_time(e, t))?;
         self.sys.resync(y);
         if !y.iter().all(|x| x.is_finite() && x.abs() < MAX_MAGNITUDE) {
             return Err(DynamicsError::Diverged { time: t });
@@ -136,7 +157,7 @@ impl Run<'_> {
         }
         let (hits, absorbed) = self.rigid_impacts(prev, t0, t, &arrivals);
         self.sys.book_dissipated(y, absorbed);
-        Ok(Pending { touched: arrivals.iter().map(|p| (p.stop, p.bound)).collect(), hits })
+        Ok(Pending { touched: arrivals.iter().map(|p| (p.stop, p.bound)).collect(), hits, ..Pending::default() })
     }
 
     /// The impacts of `arrivals`, met by the velocity projection of a step from `prev` at `t0` to
@@ -194,9 +215,72 @@ impl Run<'_> {
         (out, absorbed)
     }
 
-    /// Takes in what an accepted step met on the rigid stops, and lets the value leave the limits
-    /// it has moved away from.
-    fn accept(&mut self, pending: Pending, y: &[f64]) {
+    /// Takes the shapes that met in the step from `prev` out of each other (`system/contacts.rs`).
+    /// Drives that push something that can't move wait there instead of pushing through it.
+    fn keep_apart(&self, prev: &[f64], t0: f64, y: &mut [f64], t: f64, pending: &mut Pending) -> Result<()> {
+        let Some(detector) = &self.contacts else { return Ok(()) };
+        let near = detector.near(&self.sys.poses(prev), &self.sys.poses(y))?;
+        if near.is_empty() {
+            return Ok(());
+        }
+        let find = |poses: &[Pose]| near.touches(poses, NEAR_TOUCH);
+        let free = y.to_vec();
+        let mut left = self.sys.move_apart(t, y, &find)?;
+        if left > INSIDE && self.sys.has_drives() {
+            let (before, h) = (self.sys.waited(), (t - t0).max(0.0));
+            // The state with the drives standing still for `part` of the step, and what is left.
+            let held = |part: f64| -> Result<(Vec<f64>, f64)> {
+                self.sys.wait(before + h * part, true);
+                let mut state = free.clone();
+                let left = self.sys.move_apart(t, &mut state, &find)?;
+                Ok((state, left))
+            };
+            let mut waits = held(1.0);
+            if waits.as_ref().is_ok_and(|(_, left)| *left <= INSIDE) {
+                // As far on as they get in the step.
+                let (mut most, mut least) = (1.0, 0.0);
+                for _ in 0..WAIT_HALVINGS {
+                    let part = 0.5 * (most + least);
+                    match held(part) {
+                        Ok((state, left)) if left <= INSIDE => {
+                            most = part;
+                            waits = Ok((state, left));
+                        }
+                        _ => least = part,
+                    }
+                }
+                if let Ok((state, still_left)) = waits {
+                    y.copy_from_slice(&state);
+                    left = still_left;
+                }
+                pending.waited = Some(before + h * most);
+                self.sys.wait(before + h * most, true);
+            } else {
+                self.sys.wait(before, false);
+            }
+            let met = self.sys.stop_at_touches(t, y, &find);
+            // Taken over when the step is accepted.
+            self.sys.wait(before, false);
+            pending.met = met?;
+        } else {
+            pending.met = self.sys.stop_at_touches(t, y, &find)?;
+        }
+        pending.unresolved = left > INSIDE;
+        Ok(())
+    }
+
+    /// Takes in what an accepted step met on the rigid stops and between the shapes, and lets the
+    /// value leave the limits it has moved away from.
+    fn accept(&mut self, pending: Pending, y: &[f64], t: f64) {
+        for (pair, speed) in pending.met {
+            if !self.report.touches.iter().any(|f| f.pair == pair) {
+                self.report.touches.push(FirstTouch { pair, time: t, speed });
+            }
+        }
+        if let Some(waited) = pending.waited {
+            self.sys.wait(waited, false);
+        }
+        self.report.unresolved += usize::from(pending.unresolved);
         for (stop, bound) in pending.touched {
             if let Some(flag) = self.resting.get_mut(stop).and_then(|r| r.get_mut(side(bound))) {
                 *flag = true;
@@ -282,7 +366,7 @@ impl Run<'_> {
                     let pending = self.finish_step(&y[..], t0, &mut next, *t)?;
                     *y = next;
                     self.stats.steps += 1;
-                    self.accept(pending, y);
+                    self.accept(pending, y, *t);
                 }
                 *t = t_end;
             }
@@ -301,7 +385,7 @@ impl Run<'_> {
                         let pending = self.finish_step(&y[..], t0, &mut next, *t)?;
                         *y = next;
                         self.stats.steps += 1;
-                        self.accept(pending, y);
+                        self.accept(pending, y, *t);
                         // Keep the step chosen before a shortened landing step.
                         if !landed || factor < 1.0 {
                             *h_next = h * factor;
@@ -339,6 +423,18 @@ impl Run<'_> {
 /// Simulates `model` for `settings.duration`, returning the states at every output interval
 /// (the first at t = 0, after the start has been projected onto the joints).
 pub fn simulate(model: &Model, settings: &Settings) -> Result<Trajectory> {
+    run_model(model, settings, None).map(|(trajectory, _)| trajectory)
+}
+
+/// [`simulate`], with the bodies' shapes kept from passing through each other. A contact is hard:
+/// shapes that meet lose the speed they came together with (no bounce), rest on each other, slide
+/// (no friction) and push each other on. The joints' reactions and the drives' efforts at the
+/// samples leave out what the contacts push.
+pub fn simulate_with_contacts(model: &Model, settings: &Settings, contacts: &Contacts) -> Result<(Trajectory, ContactReport)> {
+    run_model(model, settings, Some(contacts))
+}
+
+fn run_model(model: &Model, settings: &Settings, contacts: Option<&Contacts>) -> Result<(Trajectory, ContactReport)> {
     settings.validate()?;
     let sys = System::new(model, settings.baumgarte)?;
     let mut y = sys.initial_state(model)?;
@@ -349,6 +445,8 @@ pub fn simulate(model: &Model, settings: &Settings) -> Result<Trajectory> {
         impacts: Vec::new(),
         episodes: (0..sys.stop_count()).map(|_| None).collect(),
         resting: Vec::new(),
+        contacts: None,
+        report: ContactReport::default(),
     };
     run.resting = run.start_resting(&y);
     // An inconsistent start (frames a little apart, velocities the joints don't allow, drives
@@ -356,7 +454,12 @@ pub fn simulate(model: &Model, settings: &Settings) -> Result<Trajectory> {
     let start = y.clone();
     let pending = run.project(&start, 0.0, &mut y, 0.0)?;
     sys.resync(&mut y);
-    run.accept(pending, &y);
+    run.accept(pending, &y, 0.0);
+    if let Some(contacts) = contacts {
+        let detector = Detector::new(contacts, &sys.poses(&y))?;
+        run.report.skipped = detector.skipped.clone();
+        run.contacts = Some(detector);
+    }
     run.begin(&y);
     let count = (settings.duration / settings.output_interval).ceil() as usize;
     let mut samples = Vec::with_capacity(count + 1);
@@ -377,5 +480,6 @@ pub fn simulate(model: &Model, settings: &Settings) -> Result<Trajectory> {
     run.end(&mut y);
     run.impacts.sort_by(|a, b| a.time.total_cmp(&b.time));
     let stop_energy = (0..sys.stop_count()).map(|k| sys.stop_status(&y, k).map_or(0.0, |s| s.absorbed)).collect();
-    Ok(Trajectory { samples, stats: run.stats, impacts: run.impacts, stop_energy })
+    run.report.waited = sys.waited();
+    Ok((Trajectory { samples, stats: run.stats, impacts: run.impacts, stop_energy }, run.report))
 }

@@ -27,6 +27,7 @@
 //! state after the work.
 
 use cad_geom::det::DetMath;
+use std::cell::Cell;
 use std::collections::BTreeMap;
 use std::f64::consts::TAU;
 
@@ -34,11 +35,12 @@ use solidcraft_geom::prelude::*;
 use solidcraft_kernel_api::Vec3;
 
 use crate::endstop::Bound;
-use crate::linalg::{Sym, solve_psd};
+use crate::linalg::{PsdFactor, Sym, solve_psd};
 use crate::math::{Mat3, Quat, cross2};
 use crate::model::{Coord, Force, JointKind, MAX_MAGNITUDE, MAX_PROJECTION_ITERATIONS, Model, Profile, marker_axes};
 use crate::{BodyState, DynamicsError, Energy, JointResult, Result};
 
+mod contacts;
 mod endstops;
 
 pub(crate) use endstops::StopPush;
@@ -203,6 +205,11 @@ pub(crate) struct System {
     stops_by_value: BTreeMap<(usize, usize), (f64, f64)>,
     /// Compliant end-stops and dampers, in the model's order.
     end_stops: Vec<StopConst>,
+    /// How long (s) the drives have stood still because what they push could not move: they are
+    /// that much behind their motions (`contacts.rs`).
+    waited: Cell<f64>,
+    /// Whether they stand still now.
+    still: Cell<bool>,
 }
 
 /// `θ` turned by whole turns to lie nearest `near`.
@@ -284,6 +291,8 @@ impl System {
             stops: Vec::new(),
             stops_by_value: BTreeMap::new(),
             end_stops: Vec::new(),
+            waited: Cell::new(0.0),
+            still: Cell::new(false),
         };
         let mut found: Vec<Coord> = Vec::new();
         let mut index = |c: Coord, sys: &mut System| -> Result<usize> {
@@ -488,7 +497,8 @@ impl System {
             joint_rows(j.kind, &a, &b, &mut rows);
         }
         for (i, motion) in &self.drives {
-            let (f, fd, fdd) = motion.eval(t);
+            let (f, fd, fdd) = motion.eval(t - self.waited.get());
+            let (fd, fdd) = if self.still.get() { (0.0, 0.0) } else { (fd, fdd) };
             // A drive asking past a stop follows it to the stop and no further: while it asks
             // beyond, its target sits at the limit and moves no more.
             let (f, fd, fdd) = match self.stop_of(*i) {
