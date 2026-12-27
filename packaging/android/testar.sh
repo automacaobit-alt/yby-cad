@@ -6,13 +6,16 @@ apk=$(realpath "$1"); mkdir -p "$2"; out=$(realpath "$2")
 sdk=${ANDROID_HOME:?ANDROID_HOME is not set}
 manager=$(ls -d "$sdk"/cmdline-tools/*/bin | sort -V | tail -1)
 image='system-images;android-35;google_apis;x86_64'
-(yes || true) | "$manager/sdkmanager" --install emulator platform-tools "$image" > /dev/null
+# Both tools look here; otherwise each has a default of its own.
+export ANDROID_AVD_HOME=$HOME/.android/avd
+mkdir -p "$ANDROID_AVD_HOME"
+(yes 2> /dev/null || true) | "$manager/sdkmanager" --install emulator platform-tools "$image" > /dev/null
 echo no | "$manager/avdmanager" create avd -n teste -k "$image" --force
 adb=$sdk/platform-tools/adb
 "$sdk/emulator/emulator" -avd teste -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect \
   -memory 6144 -cores 4 > "$out/emulador.txt" 2>&1 &
 trap '"$adb" emu kill > /dev/null 2>&1 || true' EXIT
-timeout 300 "$adb" wait-for-device
+timeout 120 "$adb" wait-for-device
 timeout 300 bash -c 'until [ "$("$0" shell getprop sys.boot_completed | tr -d "\r")" = 1 ]; do sleep 2; done' "$adb"
 "$adb" shell wm size 1220x2712
 "$adb" shell wm density 446
