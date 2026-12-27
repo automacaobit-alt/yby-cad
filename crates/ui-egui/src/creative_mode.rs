@@ -140,6 +140,8 @@ fn wanted(app: &SolveApp) -> bool {
         && app.dialog.is_none()
         && app.viewport.context_menu.is_none()
         && !crate::drag_extrude::started(app)
+        // Fingers moving the view stop over a panel: the pill would come up under them.
+        && !app.viewport.touch.moving()
 }
 
 /// Draw the selection pill and run what it is clicked for.

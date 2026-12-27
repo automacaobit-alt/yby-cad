@@ -391,7 +391,13 @@ fn in_creative_mode_a_second_finger_leaves_the_pull() {
     h.frames(2);
     let by = egui::vec2(40.0, 30.0);
     h.frame_with(vec![egui::Event::PointerMoved(to + by), finger(1, Move, to + by), finger(2, Move, other + by)]);
-    assert_ne!(h.app.cam.target, view.target, "two fingers move the view");
+    assert_ne!(
+        h.app.cam.target,
+        view.target,
+        "two fingers move the view; over the first: {:?}, over the second: {:?}",
+        h.ctx.layer_id_at(to + by),
+        h.ctx.layer_id_at(other + by)
+    );
     h.frame_with(vec![finger(2, End, other + by)]);
     lift(&mut h, to + by);
     assert!(h.app.dialog.is_none());

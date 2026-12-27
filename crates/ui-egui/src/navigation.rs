@@ -2746,6 +2746,11 @@ impl TouchNavigation {
         self.owned
     }
 
+    /// Fingers are turning, moving or zooming the view.
+    pub(crate) fn moving(&self) -> bool {
+        self.owned && self.mode.is_some()
+    }
+
     #[allow(clippy::too_many_arguments)]
     fn frame(
         &mut self,
