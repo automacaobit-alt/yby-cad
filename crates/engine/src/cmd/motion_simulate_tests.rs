@@ -1186,6 +1186,34 @@ fn a_loose_part_lands_on_the_floor_and_rests_with_contact() {
     assert_eq!(rests["contact"]["touches"].as_array().map(Vec::len), Some(1));
 }
 
+/// A box slides down a floor that leans (gravity does) unless friction holds
+/// it, and comes back up from a fall when it bounces.
+#[test]
+fn a_loose_part_bounces_and_is_held_by_friction() {
+    let mut s = dropped();
+    let mut origin = |more: Value| {
+        let mut p = json!({"duration": 0.15, "output_interval": 0.15, "contact": true});
+        p.as_object_mut().unwrap().extend(more.as_object().unwrap().clone());
+        run(&mut s, "motion.simulate", p)["samples"][1]["groups"][0]["origin"].clone()
+    };
+    // Down after 0.101 s, it comes back up at half the speed: 495.2·τ − ½·g·τ² after τ = 0.049 s.
+    let up = num(&origin(json!({"bounce": 0.5}))[2]) + 50.0;
+    assert!((up - 12.5).abs() < 0.5, "{up}");
+    let mut s = Session::default();
+    part(&mut s, "Floor", true, [200.0, 200.0, 10.0], [-100.0, -100.0, -10.0]);
+    part(&mut s, "Box", false, [20.0; 3], [-10.0, -10.0, 0.0]);
+    let mut slid = |friction: f64| {
+        let p =
+            json!({"duration": 0.2, "output_interval": 0.2, "contact": true, "friction": friction, "gravity": [G * 0.5, 0.0, -G * 0.75_f64.sqrt()]});
+        num(&run(&mut s, "motion.simulate", p)["samples"][1]["groups"][0]["origin"][0])
+    };
+    assert!(slid(0.7).abs() < 0.01 && (slid(0.0) - 0.25 * G * 0.04).abs() < 0.5);
+    for (key, value) in [("bounce", 1.5), ("friction", -1.0)] {
+        assert!(s.execute("motion.simulate", &json!({"duration": 0.1, "contact": true, key: value})).is_err(), "{key}");
+    }
+    assert!(s.execute("motion.simulate", &json!({"duration": 0.1, "friction": 0.3})).is_err(), "friction with no contact");
+}
+
 #[test]
 fn a_study_of_a_loose_part_plays_it_down_to_the_floor() {
     let mut s = dropped();

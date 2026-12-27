@@ -28,6 +28,10 @@ pub struct SimulateStudyParams {
     /// Keep the parts from passing through each other, as `motion.simulate` does (default false).
     /// Parts that nothing holds to the ground are then kept in the study too.
     pub contact: Option<bool>,
+    /// How much the parts bounce, 0 to 1, as `motion.simulate` takes it (default 0).
+    pub bounce: Option<f64>,
+    /// The friction coefficient between the parts, 0 to 10, as `motion.simulate` takes it (default 0).
+    pub friction: Option<f64>,
 }
 
 fn is_zero(n: &usize) -> bool {

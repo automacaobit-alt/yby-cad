@@ -44,6 +44,8 @@ mod contacts;
 mod endstops;
 
 pub(crate) use contacts::Depths;
+pub(crate) use contacts::Stepped;
+pub(crate) use contacts::Surface;
 pub(crate) use endstops::StopPush;
 use endstops::{STOP_STRIDE, StopConst};
 

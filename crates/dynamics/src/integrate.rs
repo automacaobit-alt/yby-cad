@@ -10,7 +10,7 @@
 use crate::contact::{ContactReport, Contacts, Detector, FirstTouch, Pose};
 use crate::endstop::{Bound, Impact, ImpactOn, MAX_IMPACTS};
 use crate::model::{Integrator, MAX_MAGNITUDE, MAX_STEPS, Model, Settings};
-use crate::system::{Depths, StopPush, System};
+use crate::system::{Depths, Stepped, StopPush, Surface, System};
 use crate::{DynamicsError, Result, Sample, Stats, Trajectory};
 use cad_geom::det::DetMath;
 
@@ -113,6 +113,8 @@ struct Run<'a> {
     resting: Vec<[bool; 2]>,
     /// The shapes that may not pass through each other.
     contacts: Option<Detector>,
+    /// How they act on each other where they touch.
+    surface: Surface,
     /// What they did.
     report: ContactReport,
 }
@@ -223,6 +225,7 @@ impl Run<'_> {
             return Ok(());
         }
         let find = |poses: &[Pose], within: f64| near.touches(poses, within);
+        let step = Stepped { from: prev, h: (t - t0).max(0.0) };
         let free = y.to_vec();
         let (mut left, mut depths) = self.sys.move_apart(t, y, &find)?;
         if left > INSIDE && self.sys.has_drives() {
@@ -257,12 +260,12 @@ impl Run<'_> {
             } else {
                 self.sys.wait(before, false);
             }
-            let met = self.sys.stop_at_touches(t, y, &depths, &find);
+            let met = self.sys.stop_at_touches(t, y, &depths, &find, self.surface, step);
             // Taken over when the step is accepted.
             self.sys.wait(before, false);
             pending.met = met?;
         } else {
-            pending.met = self.sys.stop_at_touches(t, y, &depths, &find)?;
+            pending.met = self.sys.stop_at_touches(t, y, &depths, &find, self.surface, step)?;
         }
         // What the bodies had and have no more; pushed back up, they get part of it back.
         let lost = self.sys.held_energy(&free) - self.sys.held_energy(y);
@@ -434,9 +437,9 @@ pub fn simulate(model: &Model, settings: &Settings) -> Result<Trajectory> {
 }
 
 /// [`simulate`], with the bodies' shapes kept from passing through each other. A contact is hard:
-/// shapes that meet lose the speed they came together with (no bounce), rest on each other, slide
-/// (no friction) and push each other on. The joints' reactions and the drives' efforts at the
-/// samples leave out what the contacts push.
+/// shapes that meet lose the speed they came together with, but for the share they bounce back
+/// with, rest on each other, slide, as far as their friction lets them, and push each other on. The
+/// joints' reactions and the drives' efforts at the samples leave out what the contacts push.
 pub fn simulate_with_contacts(model: &Model, settings: &Settings, contacts: &Contacts) -> Result<(Trajectory, ContactReport)> {
     run_model(model, settings, Some(contacts), &|| false)
 }
@@ -465,6 +468,7 @@ fn run_model(model: &Model, settings: &Settings, contacts: Option<&Contacts>, st
         episodes: (0..sys.stop_count()).map(|_| None).collect(),
         resting: Vec::new(),
         contacts: None,
+        surface: contacts.map(|c| Surface { bounce: c.bounce, friction: c.friction }).unwrap_or_default(),
         report: ContactReport::default(),
     };
     run.resting = run.start_resting(&y);

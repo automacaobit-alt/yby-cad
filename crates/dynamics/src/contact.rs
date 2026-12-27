@@ -28,6 +28,8 @@ use crate::{DynamicsError, Result};
 pub const MAX_CONTACT_TRIANGLES: usize = 500_000;
 /// Pairs of shapes a run may check.
 pub const MAX_CONTACT_PAIRS: usize = 20_000;
+/// The highest [`Contacts::friction`].
+pub const MAX_FRICTION: f64 = 10.0;
 /// Most work a run spends looking for contacts (corners looked at and tree nodes visited).
 const MAX_WORK: usize = 3_000_000_000;
 
@@ -64,12 +66,20 @@ pub struct ContactPair {
     pub joined: bool,
 }
 
-/// The shapes that meet in a run ([`crate::simulate_with_contacts`]): hard, without bounce or
-/// friction.
+/// The shapes that meet in a run ([`crate::simulate_with_contacts`]), and how they act on each
+/// other.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct Contacts {
     pub shapes: Vec<ContactShape>,
     pub pairs: Vec<ContactPair>,
+    /// The share (0 to 1) of the speed two shapes meet with that they part with: 0 stays, 1 loses
+    /// nothing.
+    #[serde(default)]
+    pub bounce: f64,
+    /// How hard what slides is held, as a share (0 to [`MAX_FRICTION`]) of the force that presses
+    /// the shapes together; the same for a body that stands still.
+    #[serde(default)]
+    pub friction: f64,
 }
 
 /// Why a pair is not checked.
@@ -503,6 +513,9 @@ fn leads(s: &Shape, corner: &Corner, pose: &Pose, toward: Vec3) -> bool {
 impl Detector {
     /// Checks the shapes, and leaves out the pairs that can't be kept apart from `start`.
     pub(crate) fn new(contacts: &Contacts, start: &[Pose]) -> Result<Detector> {
+        if !(0.0..=1.0).contains(&contacts.bounce) || !(0.0..=MAX_FRICTION).contains(&contacts.friction) {
+            return Err(DynamicsError::InvalidModel(format!("contacts bounce 0 to 1 and have a friction of 0 to {MAX_FRICTION}")));
+        }
         let triangles = contacts.shapes.iter().map(|s| s.triangles.len()).fold(0, usize::saturating_add);
         if triangles > MAX_CONTACT_TRIANGLES {
             return Err(DynamicsError::TooLarge(format!("{triangles} contact triangles, at most {MAX_CONTACT_TRIANGLES}")));

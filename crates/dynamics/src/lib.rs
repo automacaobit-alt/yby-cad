@@ -48,6 +48,7 @@ pub use contact::Contacts;
 pub use contact::FirstTouch;
 pub use contact::MAX_CONTACT_PAIRS;
 pub use contact::MAX_CONTACT_TRIANGLES;
+pub use contact::MAX_FRICTION;
 pub use contact::Skipped;
 pub use endstop::Bound;
 pub use endstop::DamperForce;

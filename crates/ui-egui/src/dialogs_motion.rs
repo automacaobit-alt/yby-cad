@@ -199,6 +199,10 @@ pub enum Mo {
         speed: f64,
         /// Keep the parts from passing through each other.
         contact: bool,
+        /// How much of the speed they meet with they part with, %.
+        bounce: f64,
+        /// The friction coefficient between them.
+        friction: f64,
     },
     Explode {
         name: String,
@@ -686,6 +690,8 @@ pub fn start(app: &SolveApp, id: &str) -> Option<(Kind, Vec<SelInput>)> {
                     motor: None,
                     speed: MOTOR_SPEED,
                     contact: true,
+                    bounce: BOUNCE,
+                    friction: FRICTION,
                 },
                 vec![],
             )
@@ -734,6 +740,9 @@ const MOTOR_SPEED: f64 = 12.0;
 /// The fastest motor the window offers: a study keeps [`STEPS_PER_S`] positions a second, and a
 /// faster crank would seem to turn backwards.
 const FASTEST_MOTOR: f64 = 300.0;
+/// How much parts bounce (%) and rub to begin with: about as metal parts do.
+const BOUNCE: f64 = 20.0;
+const FRICTION: f64 = 0.3;
 /// The longest simulation the window asks for, s.
 const LONGEST: f64 = 60.0;
 
@@ -1529,7 +1538,7 @@ pub fn rows(app: &mut SolveApp, host: &mut impl ToolBody, k: &mut Mo, inputs: &m
             }
         }
         Mo::MotionStudy { .. } => enter = motion_study_rows(app, host, k, inputs),
-        Mo::Simulate { name, seconds, gravity, motor, speed, contact } => {
+        Mo::Simulate { name, seconds, gravity, motor, speed, contact, bounce, friction } => {
             let ways = GRAVITY.map(|(label, _)| label);
             let values = drivable(app);
             let mut at = motor.and_then(|m| values.iter().position(|v| (v.joint, v.index) == m)).map_or(0, |i| i + 1);
@@ -1547,6 +1556,12 @@ pub fn rows(app: &mut SolveApp, host: &mut impl ToolBody, k: &mut Mo, inputs: &m
                 host.show([Field::numeric("simulate_speed", Numeric::Number("Speed", speed, -FASTEST_MOTOR..=FASTEST_MOTOR, 1.0, unit))]);
             }
             host.show([Field::toggle("simulate_contact", tr!("ui.simulate_contact"), contact)]);
+            if *contact {
+                host.show([
+                    Field::numeric("simulate_bounce", Numeric::Number(tr!("ui.simulate_bounce"), bounce, 0.0..=100.0, 1.0, "%")),
+                    Field::numeric("simulate_friction", Numeric::Number(tr!("ui.simulate_friction"), friction, 0.0..=2.0, 0.01, "")),
+                ]);
+            }
             host.show([Field::hint("simulate_hint", tr!("ui.simulate_hint"))]);
         }
         Mo::Explode { name, scale, preview, saved, shown, error } => {
@@ -1901,10 +1916,14 @@ pub fn commands(app: &SolveApp, k: &Mo, inputs: &[SelInput]) -> Result<Vec<(Stri
         Mo::MotionStudy { name, study, steps, tracks, configs, params, .. } => {
             vec![("motion.study".into(), study_params(&app.session, name, study.as_deref(), steps, tracks, configs, params)?)]
         }
-        Mo::Simulate { name, seconds, gravity, motor, speed, contact } => {
+        Mo::Simulate { name, seconds, gravity, motor, speed, contact, bounce, friction } => {
             let way = GRAVITY.get(*gravity).map_or([0.0, 0.0, -1.0], |(_, way)| *way);
             let gravity = way.map(|x| x * STANDARD_GRAVITY);
             let mut params = json!({"name": name, "duration": seconds, "fps": STEPS_PER_S, "gravity": gravity, "contact": contact});
+            if *contact {
+                params["bounce"] = json!(bounce / 100.0);
+                params["friction"] = json!(friction);
+            }
             if let Some((joint, index)) = motor {
                 let j = app.session.doc.joint(*joint).ok_or_else(|| tr!("motion.missing_track_joint").to_owned())?;
                 // A turn a minute is 6 degrees a second.
@@ -2107,11 +2126,18 @@ mod tests {
         }
         h.app.start("motion.simulate_study");
         h.frames(3);
-        let Some(Kind::Motion(Mo::Simulate { seconds, gravity, contact, .. })) = h.app.dialog.as_mut().map(|d| &mut d.kind) else {
+        let Some(Kind::Motion(Mo::Simulate { seconds, gravity, contact, bounce, friction, .. })) = h.app.dialog.as_mut().map(|d| &mut d.kind) else {
             panic!("no simulation window: {:?}", h.app.status);
         };
-        assert!(*contact, "contact is on without asking");
+        assert!(*contact && *bounce == BOUNCE && *friction == FRICTION, "contact is on without asking");
         (*seconds, *gravity) = (1.0, 0);
+        let sent = |h: &crate::scenario::Harness| {
+            let k = h.app.dialog.as_ref().map(|d| &d.kind);
+            let Some(Kind::Motion(k)) = k else { panic!("no simulation window") };
+            commands(&h.app, k, &[]).unwrap()[0].1.clone()
+        };
+        let asked = sent(&h);
+        assert_eq!((asked["bounce"].as_f64(), asked["friction"].as_f64()), (Some(BOUNCE / 100.0), Some(FRICTION)), "{asked}");
         h.frames(1);
         h.step(&json!({"click": {"handle": "dialog:ok"}})).unwrap();
         h.settle();

@@ -53,7 +53,7 @@ fn falling(bodies: Vec<Body>) -> Model {
 fn all(shapes: Vec<ContactShape>) -> Contacts {
     let n = shapes.len();
     let pairs = (0..n).flat_map(|a| (a + 1..n).map(move |b| ContactPair { a, b, joined: false })).collect();
-    Contacts { shapes, pairs }
+    Contacts { shapes, pairs, ..Contacts::default() }
 }
 
 fn energy(s: &Sample) -> f64 {
@@ -279,7 +279,11 @@ fn hostile_shapes_are_refused_or_harmless() {
     let model = falling(vec![brick(1.0, cube(20.0), Vec3::new(0.0, 0.0, 10.0))]);
     let settings = Settings::rk4(0.01, 1e-3, 1e-3);
     let run = |shape: ContactShape, b: usize| {
-        simulate_with_contacts(&model, &settings, &Contacts { shapes: vec![floor(), shape], pairs: vec![ContactPair { a: 0, b, joined: false }] })
+        simulate_with_contacts(
+            &model,
+            &settings,
+            &Contacts { shapes: vec![floor(), shape], pairs: vec![ContactPair { a: 0, b, joined: false }], ..Contacts::default() },
+        )
     };
     let good = || block(Some(0), Vec3::ZERO, cube(20.0));
     assert!(run(good(), 1).is_ok());
@@ -294,6 +298,106 @@ fn hostile_shapes_are_refused_or_harmless() {
     let mut open = good();
     open.triangles.truncate(5);
     assert!(run(open, 1).is_ok(), "an open mesh");
+}
+
+/// A box that lands flat comes back up to the square of the share it bounces with, and rests at
+/// last.
+#[test]
+fn a_dropped_box_bounces_lower_each_time_and_rests() {
+    let model = falling(vec![brick(1.0, cube(20.0), Vec3::new(0.0, 0.0, 60.0))]);
+    let contacts = Contacts { bounce: 0.5, ..all(vec![floor(), block(Some(0), Vec3::ZERO, cube(20.0))]) };
+    let (run, report) = ok(simulate_with_contacts(&model, &Settings::rk4(1.0, 1e-3, 1e-3), &contacts));
+    let heights: Vec<f64> = run.samples.iter().map(|s| s.bodies[0].position.z - 10.0).collect();
+    let tops: Vec<f64> = heights.windows(3).filter(|w| w[1] > w[0] && w[1] >= w[2]).map(|w| w[1]).collect();
+    // It falls 50 mm: a quarter of that, and a quarter again.
+    assert!(tops.len() >= 2 && (tops[0] - 12.5).abs() < 0.3 && (tops[1] - 3.125).abs() < 0.2, "{tops:?}");
+    let last = run.samples.last().unwrap();
+    assert!(heights.last().unwrap().abs() < 1e-3 && last.bodies[0].velocity.len() < 1e-3, "{last:?}");
+    assert!(heights.iter().all(|h| *h > -1e-3));
+    let first = energy(&run.samples[0]);
+    assert!(run.samples.iter().all(|s| s.energy.kinetic + s.energy.gravity <= first * (1.0 + 1e-3)), "energy from nowhere");
+    assert_eq!(report.unresolved, 0);
+}
+
+/// A blow that loses nothing between two equal bodies hands all the speed on.
+#[test]
+fn a_full_bounce_hands_the_speed_on() {
+    let mut runner = brick(1.0, cube(20.0), Vec3::new(-50.0, 0.0, 0.0));
+    runner.velocity = Vec3::new(300.0, 0.0, 0.0);
+    let model = Model { bodies: vec![runner, brick(1.0, cube(20.0), Vec3::ZERO)], ..Model::default() };
+    let shapes = vec![block(Some(0), Vec3::ZERO, cube(20.0)), block(Some(1), Vec3::ZERO, cube(20.0))];
+    let (run, _) = ok(simulate_with_contacts(&model, &Settings::rk4(0.3, 1e-3, 0.01), &Contacts { bounce: 1.0, friction: 0.4, ..all(shapes) }));
+    let last = run.samples.last().unwrap();
+    for (b, want) in last.bodies.iter().zip([0.0, 300.0]) {
+        assert!((b.velocity - Vec3::new(want, 0.0, 0.0)).len() < 1e-3 && b.angular_velocity.len() < 1e-6, "{b:?}");
+    }
+    assert!(last.energy.dissipated.abs() < 1.0, "{:?}", last.energy);
+}
+
+/// On a slope of 30° a box with more friction than the slope's tangent stays where it is, for good;
+/// with less it slides, held back by its friction.
+#[test]
+fn friction_holds_a_box_on_a_slope_or_slows_it() {
+    let slope = 30.0_f64.to_radians();
+    let gravity = Vec3::new(G * slope.det_sin(), 0.0, -G * slope.det_cos());
+    let model = Model { bodies: vec![brick(1.0, cube(20.0), Vec3::new(0.0, 0.0, 10.0))], gravity, ..Model::default() };
+    let slides = |friction: f64| {
+        let contacts = Contacts { friction, ..all(vec![floor(), block(Some(0), Vec3::ZERO, cube(20.0))]) };
+        ok(simulate_with_contacts(&model, &Settings::rk4(0.3, 1e-3, 0.05), &contacts)).0.samples.last().unwrap().bodies[0]
+    };
+    let held = slides(0.7);
+    assert!((held.position - Vec3::new(0.0, 0.0, 10.0)).len() < 0.01 && held.velocity.len() < 0.01, "{held:?}");
+    let slow = slides(0.3);
+    let a = G * (slope.det_sin() - 0.3 * slope.det_cos());
+    assert!((slow.velocity.x - a * 0.3).abs() < 0.005 * a * 0.3 && (slow.position.x - 0.5 * a * 0.09).abs() < 0.005 * a * 0.045, "{slow:?}");
+    assert!(slow.velocity.y.abs() < 0.01 && slow.angular_velocity.len() < 1e-3, "{slow:?}");
+}
+
+/// Whichever way it goes along the floor, a box stops after `v²/2μg`.
+#[test]
+fn friction_stops_a_sliding_box() {
+    for way in [Vec3::X, Vec3::new(0.6, 0.8, 0.0)] {
+        let mut body = brick(1.0, cube(20.0), Vec3::new(0.0, 0.0, 10.0));
+        body.velocity = way * 500.0;
+        let contacts = Contacts { friction: 0.5, ..all(vec![floor(), block(Some(0), Vec3::ZERO, cube(20.0))]) };
+        let (run, _) = ok(simulate_with_contacts(&falling(vec![body]), &Settings::rk4(0.3, 1e-3, 0.05), &contacts));
+        let last = run.samples.last().unwrap();
+        let far = 500.0 * 500.0 / (2.0 * 0.5 * G);
+        assert!((last.bodies[0].position - (way * far + Vec3::new(0.0, 0.0, 10.0))).len() < 0.02 * far, "{far}: {:?}", last.bodies[0]);
+        assert!(last.bodies[0].velocity.len() < 0.01, "{:?}", last.bodies[0]);
+        // ½·1·500² are gone.
+        assert!((last.energy.dissipated - 125_000.0).abs() < 1500.0, "{:?}", last.energy);
+    }
+}
+
+/// Boxes that lean and tumble with friction and bounces gain no energy.
+#[test]
+fn a_tumbling_box_gains_no_energy() {
+    let mut body = brick(1.0, Vec3::new(30.0, 20.0, 10.0), Vec3::new(0.0, 0.0, 50.0));
+    body.orientation = Quat::from_axis_angle(Vec3::Y, 0.5).compose(Quat::from_axis_angle(Vec3::X, 0.4));
+    body.velocity = Vec3::new(400.0, 100.0, 0.0);
+    body.angular_velocity = Vec3::new(5.0, -20.0, 3.0);
+    let contacts = Contacts { bounce: 0.6, friction: 0.5, ..all(vec![floor(), block(Some(0), Vec3::ZERO, Vec3::new(30.0, 20.0, 10.0))]) };
+    let (run, report) = ok(simulate_with_contacts(&falling(vec![body]), &Settings::rk4(2.0, 1e-3, 0.01), &contacts));
+    let held = |s: &Sample| s.energy.kinetic + s.energy.gravity;
+    let first = held(&run.samples[0]);
+    assert!(run.samples.iter().all(|s| held(s) <= first * (1.0 + 1e-3)), "energy from nowhere");
+    let last = run.samples.last().unwrap();
+    assert!(last.energy.kinetic < 1.0, "it lies still: {last:?}");
+    assert_eq!(report.unresolved, 0);
+}
+
+#[test]
+fn a_bounce_or_friction_out_of_range_is_refused() {
+    let model = falling(vec![brick(1.0, cube(20.0), Vec3::new(0.0, 0.0, 10.0))]);
+    let run = |bounce: f64, friction: f64| {
+        let contacts = Contacts { bounce, friction, ..all(vec![floor(), block(Some(0), Vec3::ZERO, cube(20.0))]) };
+        simulate_with_contacts(&model, &Settings::rk4(0.01, 1e-3, 1e-3), &contacts).is_ok()
+    };
+    assert!(run(1.0, MAX_FRICTION));
+    for (bounce, friction) in [(-0.1, 0.0), (1.1, 0.0), (f64::NAN, 0.0), (0.0, -0.1), (0.0, 11.0), (0.0, f64::NAN), (0.0, f64::INFINITY)] {
+        assert!(!run(bounce, friction), "{bounce} {friction}");
+    }
 }
 
 #[test]

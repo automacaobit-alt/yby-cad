@@ -46,9 +46,15 @@ pub struct SimulateParams {
     /// impact and warns when one exceeds a damper's energy capacity.
     pub dampers: Option<Vec<DamperParam>>,
     /// Keep the parts from passing through each other (default false): shapes that meet stop, rest on
-    /// each other, slide without friction and push each other on, without bounce. With contact
-    /// sets enabled only the parts of the sets meet, else every part meets every other.
+    /// each other, slide and push each other on. With contact sets enabled only the parts of the
+    /// sets meet, else every part meets every other.
     pub contact: Option<bool>,
+    /// The share of the speed parts meet with that they part with, 0 to 1 (with `contact`; default 0:
+    /// no bounce).
+    pub bounce: Option<f64>,
+    /// The friction coefficient between all the parts, 0 to 10 (with `contact`; default 0: they slide
+    /// freely).
+    pub friction: Option<f64>,
     /// Return the force and torque each joint puts on its B side at every sample (default false).
     pub include_reactions: Option<bool>,
     /// Return the `summary` only, no samples (default false).

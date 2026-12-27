@@ -70,10 +70,12 @@ pub static COMMANDS: &[CommandSpec] = &[CommandSpec::new(CMD, "Simulate Motion",
          grows it resists with c·v, c·v² or the table's force (which ramps up from nothing over the first mm/s or deg/s of speed, longer with a long fixed step on a light mass), only then, and the return spring pushes back; the limit's stop takes over where \
          the stroke is used up (bottomed out); a damper on a driven or linked value is left out with a warning; a warning says when an impact absorbs more \
          than the per-impact capacity, or the energy absorbed over the run, extrapolated to an hour, more than the per-hour one); \
-         contact?: bool (default false: keep the parts from passing through each other: they stop, rest on, slide along and push each other, without bounce or \
-         friction; with contact sets enabled only the parts of the sets; curved faces count as their mesh; bodies that overlap at the start, or that a joint \
+         contact?: bool (default false: keep the parts from passing through each other: they stop, rest on, slide along and push each other, with the `bounce` and \
+         `friction` given (none by default); with contact sets enabled only the parts of the sets; curved faces count as their mesh; bodies that overlap at the start, or that a joint \
          holds together and that touch there, are left out; a drive that pushes into something that can't move waits; reactions and drive efforts leave the contact \
          forces out); \
+         bounce?: 0…1 (with contact: the share of the speed parts meet with that they part with, default 0; under 10 mm/s they don't bounce), \
+         friction?: 0…10 (with contact: the friction coefficient between all the parts, the same at rest and sliding, default 0; dry steel on steel about 0.3 to 0.6); \
          include_reactions?: bool (default false: per sample reactions: [{joint, force: [N], torque: [N·m]}], what the joint puts on its B side, world, about the joint frame's origin; the torque leaves out what drives, motors, joint springs, end-stops and dampers apply about the joint's free axis); \
          summary_only?: bool (default false: no samples, only the summary); \
          output_path?: file path (also writes the whole result, samples included, as JSON; the files an agent may write only) \
@@ -96,6 +98,21 @@ pub static COMMANDS: &[CommandSpec] = &[CommandSpec::new(CMD, "Simulate Motion",
          bounce, unless end_stops makes them compliant; a ball joint's limits are left out with a warning); a joint inside one rigid group or between fixed groups is left out. Read-only: \
          the design does not move",
     )];
+
+/// How the parts bounce and rub where they meet.
+fn surface(params: &SimulateParams) -> Result<(f64, f64)> {
+    if !params.contact.unwrap_or(false) && (params.bounce.is_some() || params.friction.is_some()) {
+        return Err(bad(CMD, "`bounce` and `friction` are for parts that meet: give `contact: true` too"));
+    }
+    let (bounce, friction) = (params.bounce.unwrap_or(0.0), params.friction.unwrap_or(0.0));
+    if !(0.0..=1.0).contains(&bounce) {
+        return Err(bad(CMD, "`bounce` must be 0…1"));
+    }
+    if !(0.0..=dyn_::MAX_FRICTION).contains(&friction) {
+        return Err(bad(CMD, format!("`friction` must be 0…{}", dyn_::MAX_FRICTION)));
+    }
+    Ok((bounce, friction))
+}
 
 fn enabled(s: &Session) -> std::result::Result<(), String> {
     if s.doc.active_occurrences().any(|o| !o.grounded) { Ok(()) } else { Err("needs a component that is not grounded".into()) }
@@ -339,6 +356,7 @@ fn run(s: &mut Session, p: &Value) -> Result<Value> {
         };
     }
     settings.validate().map_err(|e| bad(CMD, e.to_string()))?;
+    let (bounce, friction) = surface(&params)?;
     // A file the result is also written to, checked before the run is spent.
     let output_path = match params.output_path.as_deref() {
         None => None,
@@ -368,7 +386,10 @@ fn run(s: &mut Session, p: &Value) -> Result<Value> {
         return Err(bad(CMD, format!("the run would return more than {MAX_OUTPUT} numbers: take a longer output_interval")));
     }
     let mut contact_warnings = Vec::new();
-    let meeting = if params.contact.unwrap_or(false) { contact::between(s, &map, &mut contact_warnings)? } else { None };
+    let mut meeting = if params.contact.unwrap_or(false) { contact::between(s, &map, &mut contact_warnings)? } else { None };
+    if let Some(m) = &mut meeting {
+        (m.contacts.bounce, m.contacts.friction) = (bounce, friction);
+    }
     let stop = solidcraft_doc::progress::cancelled;
     let ran = match &meeting {
         Some(m) => dyn_::simulate_until(&model, &settings, Some(&m.contacts), &stop).map(|(t, r)| (t, Some(m.report(&r, &mut contact_warnings)))),

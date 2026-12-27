@@ -48,7 +48,7 @@ pub(crate) static COMMANDS: &[CommandSpec] = &[CommandSpec::new(CMD, "Simulate w
     .output(output_schema_for::<SimulatedStudy>)
     .params(
         "duration: s (> 0); name?; fps?: steps of the study for each second, 1…240 (default 24: real time in the Motion Study window; at most 9999 steps in all); \
-         gravity?: [x,y,z] mm/s² (default [0,0,-9806.65]); drives?, forces?, use_joint_dynamics?, contact?: as motion.simulate takes them; with contact the study also keeps where the parts go that no joint holds to the ground \
+         gravity?: [x,y,z] mm/s² (default [0,0,-9806.65]); drives?, forces?, use_joint_dynamics?, contact?, bounce?, friction?: as motion.simulate takes them; with contact the study also keeps where the parts go that no joint holds to the ground \
          → study, name, steps, keys (the joint values keyed: closed loops and motion links follow them), loose_parts? (parts kept that way), contact? (as motion.simulate's), max_difference (deg or mm, from the simulation), warnings? \
          - simulates the assembly from where it is, at rest, and keeps the motion as a motion study for motion.play and motion.export_animation; \
          refused when nothing moves",
