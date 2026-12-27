@@ -2845,7 +2845,7 @@ impl SolveApp {
                         self.set_status(w.to_string(), false);
                     }
                 }
-                "motion.simulate_study" => dialogs_motion::report_simulated(self, &v),
+                "motion.simulate_study" => dialogs_motion::report_simulated(self, v),
                 "mesh.reduce" => {
                     if let (Some(original), Some(target), Some(achieved)) = (
                         v.get("original_triangles").and_then(Value::as_u64),
