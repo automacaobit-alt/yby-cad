@@ -6,9 +6,10 @@ use std::collections::BTreeSet;
 use cad_values::Vec3;
 use solidcraft_doc::apply_point;
 use solidcraft_dynamics::{ContactPair, ContactReport, ContactShape, Contacts, Skipped};
+use solidcraft_geom::Vec3Geom;
 
 use super::{Mapping, frame_parts};
-use crate::cmd::contact_sweep::ContactGeometry;
+use crate::cmd::motion::contact_sweep::ContactGeometry;
 use crate::schema::motion_simulate::{ContactBody, ContactIgnored, ContactTouch, SimulatedContact};
 use crate::{Result, Session};
 

@@ -1639,8 +1639,8 @@ pub(crate) fn place_loose(s: &mut Session, m: &MotionStudy, step: f64) -> bool {
         let Some(at) = s.doc.occurrences.iter().find(|o| o.id == part.occurrence).map(|o| o.transform) else { continue };
         let now = joints::occurrence_world(&s.doc, part.occurrence);
         // now = parent · at, and the new placement is parent⁻¹ · world.
-        let Some((world, back)) = part.world_at(step).zip(mat_inverse(&now)) else { continue };
-        let placed = mat_mul(&mat_mul(&at, &back), &world);
+        let Some((world, back)) = part.world_at(step).zip(solidcraft_doc::mat_inverse(&now)) else { continue };
+        let placed = solidcraft_doc::mat_mul(&solidcraft_doc::mat_mul(&at, &back), &world);
         if solidcraft_doc::is_placement(&placed)
             && let Some(o) = s.doc_mut().occurrences.iter_mut().find(|o| o.id == part.occurrence)
         {

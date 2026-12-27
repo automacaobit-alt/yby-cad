@@ -4278,7 +4278,7 @@ mod tests {
             part(serde_json::json!([frame(3.0, x()), frame(3.0, x())])),
             part(serde_json::json!([{"step": 0, "origin": [1e12, 0, 0], "x": [1, 0, 0], "z": [0, 0, 1]}])),
             part(serde_json::json!([{"step": 0, "origin": [0, 0, 0], "x": [1, 0, 0], "z": [0, 0, 0]}])),
-            serde_json::json!({"parts": [{"occurrence": 7, "place": [[0; 4]; 4], "frames": []}]}),
+            serde_json::json!({"parts": [{"occurrence": 7, "place": ([[0.0; 4]; 4]), "frames": []}]}),
             serde_json::json!({"values": [{"joint": 1, "index": 0, "points": [[0, 1e12]]}]}),
         ] {
             assert!(with(damaged.clone()).is_err(), "{damaged}");
