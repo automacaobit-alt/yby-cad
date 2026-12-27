@@ -249,6 +249,25 @@ fn crossing(proj: &Proj, g: &Gesture, p: Pos2) -> Option<(bool, bool)> {
     })
 }
 
+/// Note a press at `from` and tell whether the move to `to` drags the edge it is on. A press that
+/// does not is dropped.
+pub(crate) fn takes(app: &mut SolveApp, proj: &Proj, from: Pos2, to: Pos2) -> bool {
+    press(app, proj, from);
+    let yes = app.viewport.drag_fillet.gesture.as_ref().is_some_and(|g| crossing(proj, g, to).is_some());
+    if !yes {
+        app.viewport.drag_fillet.gesture = None;
+    }
+    yes
+}
+
+/// Leave an edge drag under way: its window closes and the model is as it was before the press.
+pub(crate) fn cancel(app: &mut SolveApp) {
+    let Some(g) = app.viewport.drag_fillet.gesture.take() else { return };
+    if g.started && crate::drag_extrude::owns(app, g.window) {
+        crate::dialogs::cancel(app);
+    }
+}
+
 /// The pointer is at `p` with the button down.
 pub fn to(app: &mut SolveApp, proj: &Proj, p: Pos2) {
     let Some(mut g) = app.viewport.drag_fillet.gesture.clone() else { return };

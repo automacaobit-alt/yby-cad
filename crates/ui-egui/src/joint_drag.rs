@@ -181,6 +181,19 @@ fn on_the_design(app: &SolveApp) -> bool {
         || (s.active_component != 0 && s.active_occurrence_path.is_some())
 }
 
+/// Whether the part under `p` is one that joints place and nothing grounds, which a drag moves.
+pub(crate) fn over_jointed(app: &SolveApp, proj: &Proj, p: Pos2) -> bool {
+    if !crate::drag_scope::moves_parts(app) || app.session.doc.assembly.joints.is_empty() {
+        return false;
+    }
+    let Some((body, _)) = crate::occurrence_drag::grabbed_face(app, proj, p) else { return false };
+    let s = &app.session;
+    let Some(path) = crate::dialogs_assembly::placement_of_body(s, &body) else { return false };
+    let grounded = |o: u64| s.doc.occurrences.iter().any(|occ| occ.id == o && occ.grounded);
+    let jointed = |o: u64| s.doc.assembly.joints.iter().any(|j| !j.suppressed && (j.a.occurrence == o || j.b.occurrence == o));
+    path.iter().any(|o| *o != 0 && jointed(*o)) && !path.iter().any(|o| *o != 0 && grounded(*o))
+}
+
 /// Begin a drag on the part under `p` when joints place it and leave it free to move (it is
 /// neither grounded nor fixed to what is). True when the press is on such a part. This works in and
 /// out of Assemble mode: only loose moves (`occurrence_drag`) wait for the mode (#28099), and a

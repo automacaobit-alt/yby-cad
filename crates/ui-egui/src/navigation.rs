@@ -1105,7 +1105,8 @@ fn handle_input(app: &mut SolveApp, ui: &mut egui::Ui, rect: Rect, resp: &egui::
     // used since the app started, or Pencil mode) the pen does their work and fingers move the view.
     let pen = app.pen_seen || app.preferences.pencil_mode;
     let touch_enabled = (app.preferences.touchscreen_navigation || app.preferences.pencil_mode)
-        && (pen || (app.tool.is_none() && app.dialog.is_none()))
+        // The window a finger's own pull opened leaves the fingers followed, for a second one.
+        && (pen || (app.tool.is_none() && (app.dialog.is_none() || app.viewport.touch.working && crate::creative_mode::pulling(app))))
         && app.viewport.context_menu.is_none();
     let had_touch = app.viewport.touch.owned;
     // Pencil mode's palms (a touch that landed while the pen tip was down) stay out of the
@@ -1125,11 +1126,37 @@ fn handle_input(app: &mut SolveApp, ui: &mut egui::Ui, rect: Rect, resp: &egui::
             }))
         });
     }
-    let sources = TouchSources { ignore: &ignore, promote: &app.viewport.fingers.promote_now, holding: crate::select_other::holding(app) };
+    let sources = TouchSources {
+        ignore: &ignore,
+        promote: &app.viewport.fingers.promote_now,
+        holding: crate::select_other::holding(app) || app.viewport.touch.working,
+    };
     // Keep the pivot through lift, before the contact tracker resets its twist.
     let touch_twisting = app.preferences.touch_twist_turns && app.viewport.touch.owned && app.viewport.touch.twist.turning;
     let touch_flat = app.viewport.touch.twist_flat.unwrap_or_else(|| app.cam.aligned_standard_view(1e-4).is_some());
-    let touch = app.viewport.touch.frame(ui, resp.rect, &[axes, readout.unwrap_or(Rect::NOTHING)], inside, touch_enabled, caps.orbit, sources);
+    let undecided = app.viewport.touch.mode.is_none();
+    let mut touch = app.viewport.touch.frame(ui, resp.rect, &[axes, readout.unwrap_or(Rect::NOTHING)], inside, touch_enabled, caps.orbit, sources);
+    // Without a pen, a finger that starts to move on something it can work on is the mouse there.
+    if undecided
+        && !pen
+        && caps.orbit
+        && caps.pick
+        && touch.mode.is_some()
+        && app.viewport.touch.contacts.len() == 1
+        && !app.viewport.touch.multiple
+        && let Some((from, to)) = app.viewport.touch.origin.zip(touch.centre)
+        && crate::creative_mode::finger_works(app, rect, from, to)
+    {
+        app.viewport.touch.working = true;
+        app.viewport.touch.mode = None;
+        touch.mode = None;
+        touch.delta = egui::Vec2::ZERO;
+    }
+    // A second finger makes it a gesture of the view: what the first one pulled goes back.
+    if app.viewport.touch.working && app.viewport.touch.multiple {
+        app.viewport.touch.working = false;
+        crate::creative_mode::cancel_pull(app);
+    }
 
     // ---- navigation ----
     let trackpad_pan = app.preferences.trackpad_pans();
@@ -2599,6 +2626,8 @@ pub(crate) struct TouchNavigation {
     origin: Option<Pos2>,
     mode: Option<NavMode>,
     multiple: bool,
+    /// The one finger down works on the model as the mouse does (`creative_mode::finger_works`).
+    working: bool,
     twist: TouchTwist,
     twist_flat: Option<bool>,
 }
@@ -2773,6 +2802,7 @@ impl TouchNavigation {
                         self.origin = Some(*pos);
                         self.mode = None;
                         self.multiple = false;
+                        self.working = false;
                     }
                     if !visible(*pos) {
                         self.owned = false;

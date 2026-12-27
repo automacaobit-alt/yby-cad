@@ -294,6 +294,121 @@ fn pull_top(h: &mut Harness, from: f64, to: f64) {
     assert!(h.app.dialog.is_none(), "the release applied the pull");
 }
 
+/// A box in Creative Mode on a touchscreen, and where its top's middle and 10 mm above it show.
+fn touch_box() -> (Harness, egui::Pos2, egui::Pos2) {
+    let mut h = Harness::new();
+    h.app.preferences.creative_mode = true;
+    h.app.preferences.touchscreen_navigation = true;
+    h.app.run("solid.box", json!({"length":20,"width":20,"height":10,"corner":[0,0,0]})).unwrap();
+    h.step(&json!({"call":"ui.view","params":{"view":"home"}})).unwrap();
+    h.step(&json!({"call":"ui.view","params":{"view":"fit"}})).unwrap();
+    h.settle();
+    let proj = crate::viewport::projection(&h.app, h.app.viewport.rect.unwrap());
+    let at = |z| proj.to_screen(Vec3::new(10.0, 10.0, z)).unwrap();
+    let (from, to) = (at(10.0), at(20.0));
+    (h, from, to)
+}
+
+fn finger(id: u64, phase: egui::TouchPhase, pos: egui::Pos2) -> egui::Event {
+    egui::Event::Touch { device_id: egui::TouchDeviceId(1), id: egui::TouchId(id), phase, pos, force: None }
+}
+
+fn press(pos: egui::Pos2, pressed: bool) -> egui::Event {
+    egui::Event::PointerButton { pos, button: egui::PointerButton::Primary, pressed, modifiers: egui::Modifiers::NONE }
+}
+
+/// A finger goes down at `from` and moves to `to`, as the web app reports it: `pointerdown` makes
+/// a press of its own before the touch does.
+fn finger_to(h: &mut Harness, from: egui::Pos2, to: egui::Pos2) {
+    h.frame_with(vec![press(from, true)]);
+    h.frame_with(vec![press(from, true), finger(1, egui::TouchPhase::Start, from)]);
+    for k in 1..=10 {
+        let at = from + (to - from) * (k as f32 / 10.0);
+        h.frame_with(vec![egui::Event::PointerMoved(at), finger(1, egui::TouchPhase::Move, at)]);
+    }
+}
+
+fn lift(h: &mut Harness, at: egui::Pos2) {
+    h.frame_with(vec![press(at, false), egui::Event::PointerGone, finger(1, egui::TouchPhase::End, at)]);
+    h.frames(6);
+    h.settle();
+}
+
+/// Without a pen a finger pulls the face it lands on as the mouse does, and the view stays put.
+#[test]
+fn in_creative_mode_a_finger_pulls_a_face() {
+    let (mut h, from, to) = touch_box();
+    let view = h.app.cam;
+    finger_to(&mut h, from, to);
+    lift(&mut h, to);
+    assert_eq!(h.app.cam, view, "the view did not turn");
+    assert!(h.app.dialog.is_none(), "the release applied the pull");
+    assert!((bounds_z(&h).1 - 20.0).abs() < 0.5, "{:?}", bounds_z(&h));
+    // And once more, on the face where it is now.
+    let proj = crate::viewport::projection(&h.app, h.app.viewport.rect.unwrap());
+    let at = |z| proj.to_screen(Vec3::new(10.0, 10.0, z)).unwrap();
+    let (from, to) = (at(20.0), at(15.0));
+    finger_to(&mut h, from, to);
+    lift(&mut h, to);
+    assert!((bounds_z(&h).1 - 15.0).abs() < 0.5, "{:?}", bounds_z(&h));
+}
+
+/// Along a face, or from empty space, the finger turns the view and the model stays as it is.
+#[test]
+fn in_creative_mode_a_finger_that_pulls_nothing_turns_the_view() {
+    let (mut h, face, _) = touch_box();
+    // The nearest place below or beside the box with nothing under it.
+    let proj = crate::viewport::projection(&h.app, h.app.viewport.rect.unwrap());
+    let empty = (4..40)
+        .flat_map(|k| [egui::vec2(0.0, 1.0), egui::vec2(1.0, 0.3), egui::vec2(-1.0, 0.3)].map(|way| face + way * (k as f32 * 15.0)))
+        .find(|p| crate::viewport::pick(&h.app, &proj, *p).is_empty())
+        .expect("an empty place");
+    for (from, by) in [(face, egui::vec2(90.0, 0.0)), (empty, egui::vec2(0.0, -60.0))] {
+        let view = h.app.cam;
+        finger_to(&mut h, from, from + by);
+        lift(&mut h, from + by);
+        assert_ne!(h.app.cam, view, "{by:?}");
+        assert!(h.app.dialog.is_none());
+        assert!((bounds_z(&h).1 - 10.0).abs() < 1e-6, "{:?}", bounds_z(&h));
+        h.step(&json!({"call":"ui.view","params":{"view":"home"}})).unwrap();
+        h.step(&json!({"call":"ui.view","params":{"view":"fit"}})).unwrap();
+        h.settle();
+    }
+}
+
+/// A second finger takes a pull back and moves the view.
+#[test]
+fn in_creative_mode_a_second_finger_leaves_the_pull() {
+    use egui::TouchPhase::{End, Move, Start};
+    let (mut h, from, to) = touch_box();
+    finger_to(&mut h, from, to);
+    assert!(h.app.dialog.is_some(), "pulling");
+    let view = h.app.cam;
+    let other = to + egui::vec2(120.0, 0.0);
+    h.frame_with(vec![finger(2, Start, other)]);
+    assert!(h.app.dialog.is_none(), "the pull is left");
+    h.frames(2);
+    let by = egui::vec2(40.0, 30.0);
+    h.frame_with(vec![egui::Event::PointerMoved(to + by), finger(1, Move, to + by), finger(2, Move, other + by)]);
+    assert_ne!(h.app.cam.target, view.target, "two fingers move the view");
+    h.frame_with(vec![finger(2, End, other + by)]);
+    lift(&mut h, to + by);
+    assert!(h.app.dialog.is_none());
+    assert!((bounds_z(&h).1 - 10.0).abs() < 1e-6, "{:?}", bounds_z(&h));
+}
+
+/// With a pen in use the pen pulls, and a finger on a face turns the view.
+#[test]
+fn with_a_pen_a_finger_on_a_face_turns_the_view() {
+    let (mut h, from, to) = touch_box();
+    h.app.pen_seen = true;
+    let view = h.app.cam;
+    finger_to(&mut h, from, to);
+    lift(&mut h, to);
+    assert_ne!(h.app.cam, view);
+    assert!((bounds_z(&h).1 - 10.0).abs() < 1e-6, "{:?}", bounds_z(&h));
+}
+
 fn feature_names(h: &Harness) -> Vec<String> {
     h.app.session.doc.features.iter().map(|f| f.name.clone()).collect()
 }

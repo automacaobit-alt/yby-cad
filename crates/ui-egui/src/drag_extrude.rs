@@ -310,6 +310,25 @@ fn pulls(proj: &Proj, g: &Gesture, p: Pos2) -> bool {
     upward || along_normal
 }
 
+/// Note a press at `from` and tell whether the move to `to` pulls what it is on. A press that does
+/// not is dropped.
+pub(crate) fn takes(app: &mut SolveApp, proj: &Proj, from: Pos2, to: Pos2) -> bool {
+    press(app, proj, from);
+    let yes = app.viewport.drag_extrude.gesture.as_ref().is_some_and(|g| pulls(proj, g, to));
+    if !yes {
+        app.viewport.drag_extrude.gesture = None;
+    }
+    yes
+}
+
+/// Leave a pull under way: its window closes and the model is as it was before the press.
+pub(crate) fn cancel(app: &mut SolveApp) {
+    let Some(g) = app.viewport.drag_extrude.gesture.take() else { return };
+    if g.started && owns(app, g.window) {
+        crate::dialogs::cancel(app);
+    }
+}
+
 /// The pointer is at `p` with the button down.
 pub fn to(app: &mut SolveApp, proj: &Proj, p: Pos2) {
     let Some(mut g) = app.viewport.drag_extrude.gesture.clone() else { return };

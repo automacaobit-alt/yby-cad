@@ -15,6 +15,9 @@
 //! - Clicking the selected face again, or double-clicking a body, picks the body up: Move's triad
 //!   shows on it, and releasing a triad drag applies the move ([`crate::auto_tool`], which also
 //!   opens the tool two picks together stand for).
+//! - On a touchscreen without a pen, a finger works on what it lands on as the mouse does, and
+//!   turns the view from anywhere else ([`finger_works`]). A second finger leaves the pull for
+//!   moving and zooming the view.
 //! - A click on empty space finishes the open window, as OK does
 //!   (`dialogs::finish_on_empty_click`).
 
@@ -44,6 +47,51 @@ const MAX_ACTIONS: usize = 8;
 /// Creative Mode is on.
 pub fn on(app: &SolveApp) -> bool {
     app.preferences.creative_mode
+}
+
+/// Whether a finger dragged from `from` to `to` works on the model instead of turning the view: it
+/// landed on a handle, on something of the open sketch, on a part that moves, or on a face, a
+/// profile or an edge the drag pulls. A drag along a face is still the view's.
+pub(crate) fn finger_works(app: &mut SolveApp, rect: egui::Rect, from: egui::Pos2, to: egui::Pos2) -> bool {
+    use crate::viewport::Hit;
+    if !on(app) || app.viewport.card || crate::render_workspace::active(app) || !rect.contains(from) {
+        return false;
+    }
+    let proj = crate::viewport::projection(app, rect);
+    if crate::canvas::owns_pointer(app, &proj, from) || matches!(crate::feature_dims::under(from), Some((_, true))) {
+        return true;
+    }
+    if app.tool.is_some() || app.dialog.is_some() {
+        return false;
+    }
+    if let Some(active) = crate::sketch_view::active_sketch(app) {
+        return crate::dim_view::hit(from).is_some()
+            || crate::viewport::pick(app, &proj, from).first().is_some_and(|hit| {
+                matches!(hit, Hit::SketchPoint { sketch, .. } | Hit::SketchMidpoint { sketch, .. } | Hit::SketchCurve { sketch, .. } if *sketch == active)
+            });
+    }
+    if app.session.assembling() {
+        return crate::drag_scope::moves_parts(app) && crate::occurrence_drag::grabbed(app, &proj, from).is_some();
+    }
+    if crate::plane_resize::over(app, &proj, from) || crate::joint_drag::over_jointed(app, &proj, from) {
+        return true;
+    }
+    if crate::occurrence_drag::left_to_the_box(app, &proj, from) {
+        return false;
+    }
+    // The edge first, as for the mouse: it wins over the face beside it.
+    crate::drag_fillet::takes(app, &proj, from, to) || crate::drag_extrude::takes(app, &proj, from, to)
+}
+
+/// A pull of a face or an edge is under way.
+pub(crate) fn pulling(app: &SolveApp) -> bool {
+    crate::drag_extrude::started(app) || crate::drag_fillet::started(app)
+}
+
+/// Leave the pull under way, with the model as it was before it.
+pub(crate) fn cancel_pull(app: &mut SolveApp) {
+    crate::drag_extrude::cancel(app);
+    crate::drag_fillet::cancel(app);
 }
 
 /// In Creative Mode, select the whole of `body`, Move's triad ready to drag on it. False (nothing
