@@ -14,6 +14,15 @@ use crate::ui_kit::app_bar_items::Preset;
 /// hold after a change taken from there.
 pub const NAME: &str = if cfg!(test) { "SolidCraft" } else { "YBY CAD" };
 
+/// Claude is the only assistant offered; one the person already added still works. The unit tests
+/// keep SolidCraft's list.
+pub const ONLY_CLAUDE: bool = !cfg!(test);
+
+/// Whether the known coding agent `id` is offered.
+pub fn offers_agent(id: &str) -> bool {
+    !ONLY_CLAUDE || id == "claude"
+}
+
 /// The version of the starting settings. Raise it to give everyone a new one, once.
 pub const SCREEN: u32 = 4;
 

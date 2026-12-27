@@ -1440,10 +1440,12 @@ fn agents_section(app: &mut SolveApp, ui: &mut egui::Ui) {
             });
         }
         ui.horizontal_wrapped(|ui| {
-            let button = ui_kit::icon_label_button(ui, tr!("ui.ai_add_agent"), "plus", true, false);
-            solidcraft_ui_registry::publish_handle("prefs:ai_add", button.rect.center());
-            if button.clicked() {
-                open_add(app);
+            if !crate::yby::ONLY_CLAUDE {
+                let button = ui_kit::icon_label_button(ui, tr!("ui.ai_add_agent"), "plus", true, false);
+                solidcraft_ui_registry::publish_handle("prefs:ai_add", button.rect.center());
+                if button.clicked() {
+                    open_add(app);
+                }
             }
             if ui_kit::button(ui, tr!("ui.agent_chat_refresh"), ui_kit::Button::Enabled(app.agent_chat.detecting.is_none())).clicked() {
                 refresh(app, &ui.ctx().clone());
@@ -1603,7 +1605,7 @@ pub fn dialog(app: &mut SolveApp, ctx: &egui::Context) {
                 let _ = test.poll();
             }
             let kinds = [(AddKind::Installed, "ui.ai_add_installed"), (AddKind::Custom, "ui.ai_add_custom"), (AddKind::Api, "ui.ai_add_endpoint")];
-            if !editing {
+            if !editing && !crate::yby::ONLY_CLAUDE {
                 ui_kit::row(ui, tr!("ui.ai_kind"), |ui| {
                     let mut selected = kinds.iter().position(|(k, _)| *k == s.kind).unwrap_or(0);
                     let labels = kinds.map(|(_, key)| tr_by_id(key));

@@ -490,7 +490,7 @@ pub fn detect() -> Detection {
 fn detect_in(dirs: &[PathBuf], home: Option<&Path>, limit: Duration) -> Detection {
     let t0 = Instant::now();
     let mut d = Detection::default();
-    for k in KNOWN {
+    for k in KNOWN.iter().filter(|k| crate::yby::offers_agent(k.id)) {
         let Some(path) = k.programs.iter().find_map(|p| find_in(p, dirs)) else {
             if !k.retired {
                 d.missing.push(Missing { id: k.id, name: k.name, install: k.install });

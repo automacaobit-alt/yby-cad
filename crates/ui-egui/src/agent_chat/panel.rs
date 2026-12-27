@@ -1949,7 +1949,7 @@ fn switcher(chat: &mut AgentChat, view: &PanelView, ui: &mut egui::Ui) {
                         }
                     }
                     ui.separator();
-                    if ui_kit::list_picker(ui, "add", tr!("ui.ai_add_agent"), false).clicked() {
+                    if !crate::yby::ONLY_CLAUDE && ui_kit::list_picker(ui, "add", tr!("ui.ai_add_agent"), false).clicked() {
                         add = true;
                     }
                     if ui_kit::list_picker(ui, "settings", tr!("ui.ai_settings"), false).clicked() {
@@ -2564,7 +2564,7 @@ fn agent_list(chat: &mut AgentChat, view: &PanelView, ui: &mut egui::Ui) {
             if ui_kit::button(ui, tr!("ui.agent_chat_refresh"), ui_kit::Button::Enabled(!refreshing)).clicked() {
                 chat.actions.push(PanelAction::Refresh);
             }
-            if ui_kit::button(ui, tr!("ui.ai_add_agent"), ui_kit::Button::Enabled(true)).clicked() {
+            if !crate::yby::ONLY_CLAUDE && ui_kit::button(ui, tr!("ui.ai_add_agent"), ui_kit::Button::Enabled(true)).clicked() {
                 chat.actions.push(PanelAction::AddAgent);
             }
         });
