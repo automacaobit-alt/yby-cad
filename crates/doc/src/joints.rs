@@ -1741,7 +1741,7 @@ impl Assembly {
 }
 
 /// A frame: origin and orthonormal axes, as a transform (local → parent).
-fn frame(o: Vec3, z: Vec3, x: Option<Vec3>) -> Option<Mat> {
+pub(crate) fn frame(o: Vec3, z: Vec3, x: Option<Vec3>) -> Option<Mat> {
     frame_with_x_policy(o, z, x, false)
 }
 

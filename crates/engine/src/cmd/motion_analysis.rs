@@ -127,6 +127,7 @@ pub(in crate::cmd) fn play_rebuilding(
         if raw.has_model_keys() && (k == 0 || rebuilt) {
             m = super::resolve_study(&t, raw, cmd)?;
         }
+        super::place_loose(&mut t, &m, step);
         let want = values_at(&t, &m, step, cmd)?;
         let r = if want.is_empty() { Value::Null } else { drive_with_contact(&mut t, &want, &given)?.0 };
         if rebuild {

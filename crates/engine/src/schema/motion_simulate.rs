@@ -45,6 +45,10 @@ pub struct SimulateParams {
     /// return_spring?, max_energy_per_impact_j?, max_energy_per_hour_j?}; the run reports every
     /// impact and warns when one exceeds a damper's energy capacity.
     pub dampers: Option<Vec<DamperParam>>,
+    /// Keep the parts from passing through each other (default false): shapes that meet stop, rest on
+    /// each other, slide without friction and push each other on, without bounce. With contact
+    /// sets enabled only the parts of the sets meet, else every part meets every other.
+    pub contact: Option<bool>,
     /// Return the force and torque each joint puts on its B side at every sample (default false).
     pub include_reactions: Option<bool>,
     /// Return the `summary` only, no samples (default false).
@@ -343,9 +347,53 @@ pub struct SimulatedGroup {
     pub mass_kg: f64,
 }
 
+/// A body that met another in a run: its name in its component and the occurrence placing it (0:
+/// the design's own body).
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct ContactBody {
+    pub body: String,
+    pub occurrence: u64,
+}
+
+/// The first time two bodies met.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct ContactTouch {
+    pub a: ContactBody,
+    pub b: ContactBody,
+    /// s.
+    pub time: f64,
+    /// How fast they came together, mm/s.
+    pub speed: f64,
+}
+
+/// Two bodies that were let through each other.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct ContactIgnored {
+    pub a: ContactBody,
+    pub b: ContactBody,
+    /// "overlapping": they pass into each other at the start; "joined": a joint holds them together
+    /// and they touch at the start.
+    pub why: String,
+}
+
+/// What the contact between the parts did.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct SimulatedContact {
+    /// The bodies that met, by the time they first did.
+    pub touches: Vec<ContactTouch>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub ignored: Vec<ContactIgnored>,
+    /// How long the drives stood still because what they push could not move, s.
+    #[serde(default)]
+    pub drives_waited: f64,
+}
+
 /// What `motion.simulate` returns.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub struct SimulateResult {
+    /// What the contact between the parts did (with `contact`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub contact: Option<SimulatedContact>,
     pub groups: Vec<SimulatedGroup>,
     /// The joints simulated (between two rigid groups, one at least moving), by id.
     pub joints: Vec<u64>,

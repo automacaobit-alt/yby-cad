@@ -1472,6 +1472,7 @@ pub(crate) fn study(s: &mut Session, p: &Value) -> Result<Value> {
         keys: eff_keys,
         configs: eff_configs,
         params: eff_params,
+        loose: Default::default(),
     };
     if configs.is_some() || param_keys.is_some() {
         let check_steps: BTreeSet<u32> = preview_study.configs.iter().map(|c| c.step).chain(preview_study.params.iter().map(|p| p.step)).collect();
@@ -1526,6 +1527,7 @@ pub(crate) fn study(s: &mut Session, p: &Value) -> Result<Value> {
                 keys,
                 configs: configs.unwrap_or_default(),
                 params: param_keys.unwrap_or_default(),
+                loose: Default::default(),
             };
             a.studies.push(m.clone());
             m
@@ -1621,6 +1623,49 @@ pub(crate) fn values_at(s: &Session, m: &MotionStudy, step: f64, cmd: &str) -> R
         }
     }
     Ok(out)
+}
+
+/// Puts the parts of `m` that no joint holds to the ground where the study has them at `step`,
+/// for the drive that follows to leave there. Contact is turned off then: the run the study keeps
+/// has already kept the parts apart, and a drive looks for contact on the way from the design's
+/// position, not from the step before. Returns whether contact was on, for a design that is kept.
+pub(crate) fn place_loose(s: &mut Session, m: &MotionStudy, step: f64) -> bool {
+    if m.loose.is_empty() {
+        return false;
+    }
+    let ids: BTreeSet<u64> = m.loose.parts.iter().map(|p| p.occurrence).collect();
+    s.clear_pending_moves_of(|id| ids.contains(&id));
+    for part in &m.loose.parts {
+        let Some(at) = s.doc.occurrences.iter().find(|o| o.id == part.occurrence).map(|o| o.transform) else { continue };
+        let now = joints::occurrence_world(&s.doc, part.occurrence);
+        // now = parent · at, and the new placement is parent⁻¹ · world.
+        let Some((world, back)) = part.world_at(step).zip(mat_inverse(&now)) else { continue };
+        let placed = mat_mul(&mat_mul(&at, &back), &world);
+        if solidcraft_doc::is_placement(&placed)
+            && let Some(o) = s.doc_mut().occurrences.iter_mut().find(|o| o.id == part.occurrence)
+        {
+            o.transform = placed;
+            o.adjust_base_for_direct_move(&at, &placed);
+        }
+    }
+    let contact = s.doc.assembly.contact_enabled;
+    let doc = s.doc_mut();
+    doc.assembly.contact_enabled = false;
+    for key in &m.loose.values {
+        let Some(v) = key.value_at(step) else { continue };
+        let Some(j) = doc.assembly.joints.iter_mut().find(|j| j.id == key.joint).filter(|j| key.index < j.kind.dofs().len()) else { continue };
+        if j.values.len() <= key.index {
+            j.values.resize(key.index + 1, 0.0);
+        }
+        if let Some(x) = j.values.get_mut(key.index) {
+            *x = v;
+        }
+        if !j.exprs.values.is_empty() {
+            j.exprs.set_value(key.index, None);
+        }
+    }
+    s.revision += 1;
+    contact
 }
 
 /// The values a study keys: (joint, index).
@@ -1857,9 +1902,14 @@ fn play(s: &mut Session, p: &Value) -> Result<Value> {
             apply_study_model_step(s, &raw, clamped, cmd)?;
         }
         let m = resolve_study(s, &raw, cmd)?;
+        let contact = place_loose(s, &m, clamped);
         let want = values_at(s, &m, clamped, cmd)?;
         let given = keyed(&m);
-        let (out, sol) = drive_with_contact_within(s, &want, &given, Drive::Apply { stop_at_budget: false }, &FrameChecks::default())?;
+        let driven = drive_with_contact_within(s, &want, &given, Drive::Apply { stop_at_budget: false }, &FrameChecks::default());
+        if contact {
+            s.doc_mut().assembly.contact_enabled = true;
+        }
+        let (out, sol) = driven?;
         Ok((m, out, sol))
     })();
     let (m, out, sol) = match run_play {
@@ -1927,9 +1977,13 @@ fn play_preview(s: &mut Session, raw: &MotionStudy, step: f64, cmd: &str) -> Res
     let warm = s.play_preview.as_ref().and_then(|p| p.warm.as_ref());
     let mut sc = super::motion_warm::study_step_copy(s, &study, step, warm);
     let m = resolve_study(&sc, raw, cmd)?;
+    let contact = place_loose(&mut sc, &m, step);
     let want = values_at(&sc, &m, step, cmd)?;
     let given = keyed(&m);
     let (out, sol) = drive_with_contact_within(&mut sc, &want, &given, Drive::Apply { stop_at_budget: false }, &FrameChecks::default())?;
+    if contact {
+        sc.doc_mut().assembly.contact_enabled = true;
+    }
     // Where each occurrence is shown: its move not captured, else the design's placement. A part an
     // exploded view shows apart keeps the view's shift when the joints move it (the solve carries
     // it in the copy's moves), so the frame shows it where an applied step would.
@@ -2043,6 +2097,7 @@ fn export(s: &mut Session, p: &Value) -> Result<Value> {
         if raw.has_model_keys() && (k == 0 || rebuilt) {
             m = resolve_study(&t, &raw, cmd)?;
         }
+        place_loose(&mut t, &m, step);
         let want = values_at(&t, &m, step, cmd)?;
         let (r, sol) = drive_with_contact(&mut t, &want, &keyed(&m))?;
         // The keyed joints that can move nothing (a picked face gone, a suppressed joint), as
@@ -2277,6 +2332,7 @@ fn motion_plan(s: &Session, p: &Value, cmd: &str) -> Result<(usize, BTreeSet<(u6
                     if raw.has_model_keys() && (k == 0 || rebuilt) {
                         m = resolve_study(t, &raw, &cmd_name)?;
                     }
+                    place_loose(t, &m, step);
                     values_at(t, &m, step, &cmd_name)
                 }),
             )

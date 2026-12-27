@@ -3849,6 +3849,7 @@ pub(crate) mod param_rows_tests {
                 crate::motion::StudyParamKey { step: 0, name: "caption".into(), value: "width".into() },
                 crate::motion::StudyParamKey { step: 0, name: "height".into(), value: "width * 2".into() },
             ],
+            loose: Default::default(),
         });
         doc.rename_param("width", "span").unwrap();
         let pks = &doc.assembly.studies[0].params;
@@ -4249,6 +4250,7 @@ mod user_group_tests {
                 crate::motion::StudyParamKey { step: 0, name: "tag".into(), value: "'Part ' + servo.label + '-' + number(servo.hole, 0)".into() },
                 crate::motion::StudyParamKey { step: 5, name: "servo.label".into(), value: "servo.label".into() },
             ],
+            loose: Default::default(),
         });
         doc.rename_user_parameter_group(servo.id, "motor").unwrap();
         assert_eq!(doc.assembly.studies[0].params[0].value, "'Part ' + motor.label + '-' + number(motor.hole, 0)");
@@ -4308,6 +4310,7 @@ mod user_group_tests {
             keys: Vec::new(),
             configs: Vec::new(),
             params: vec![crate::motion::StudyParamKey { step: 0, name: "a.width".into(), value: exact_4096_num.clone() }],
+            loose: Default::default(),
         });
         let before = d.clone();
         assert!(d.rename_user_parameter_group(a, "aa").is_err());

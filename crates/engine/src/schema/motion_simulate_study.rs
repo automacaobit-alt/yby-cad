@@ -3,7 +3,7 @@
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
-use crate::schema::motion_simulate::{DriveParam, ForceParam};
+use crate::schema::motion_simulate::{DriveParam, ForceParam, SimulatedContact};
 
 /// Simulate the assembly under gravity and keep the motion as a motion study, which plays, exports
 /// and is edited like any other.
@@ -25,6 +25,13 @@ pub struct SimulateStudyParams {
     pub forces: Option<Vec<ForceParam>>,
     /// Apply the damping of `joint.dynamics` (default false).
     pub use_joint_dynamics: Option<bool>,
+    /// Keep the parts from passing through each other, as `motion.simulate` does (default false).
+    /// Parts that nothing holds to the ground are then kept in the study too.
+    pub contact: Option<bool>,
+}
+
+fn is_zero(n: &usize) -> bool {
+    *n == 0
 }
 
 /// What `motion.simulate_study` returns: the study made.
@@ -36,6 +43,12 @@ pub struct SimulatedStudy {
     pub steps: u32,
     /// How many joint values it keys: the ones the others follow from.
     pub keys: usize,
+    /// How many parts that no joint holds to the ground it moves (with `contact`).
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub loose_parts: usize,
+    /// What the contact between the parts did (with `contact`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub contact: Option<SimulatedContact>,
     /// How far the study's joint values are from the simulation's at most, at the steps compared
     /// (degrees or mm).
     pub max_difference: f64,

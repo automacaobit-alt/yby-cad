@@ -1156,3 +1156,146 @@ fn a_simulation_with_nothing_to_keep_is_refused() {
     assert!(e.contains("9999 steps"), "{e}");
     assert!(s.doc.assembly.studies.is_empty());
 }
+
+/// How low an occurrence's origin is, as the design has it.
+fn height(s: &Session, name: &str) -> f64 {
+    let id = s.doc.occurrences.iter().find(|o| o.name.starts_with(name)).unwrap_or_else(|| panic!("no {name}")).id;
+    solidcraft_doc::joints::occurrence_world(&s.doc, id)[3][2]
+}
+
+/// A floor whose top is at z = 0, and a 20 mm box 50 mm over it that nothing holds.
+fn dropped() -> Session {
+    let mut s = Session::default();
+    part(&mut s, "Floor", true, [200.0, 200.0, 10.0], [-100.0, -100.0, -10.0]);
+    part(&mut s, "Box", false, [20.0; 3], [-10.0, -10.0, 50.0]);
+    s
+}
+
+#[test]
+fn a_loose_part_lands_on_the_floor_and_rests_with_contact() {
+    let mut s = dropped();
+    let ask = |contact: bool| json!({"duration": 0.5, "output_interval": 0.05, "contact": contact});
+    let low = |r: &Value| num(&r["samples"].as_array().unwrap().last().unwrap()["groups"][0]["origin"][2]);
+    let through = run(&mut s, "motion.simulate", ask(false));
+    assert!(low(&through) < -500.0 && through.get("contact").is_none(), "{through}");
+    let rests = run(&mut s, "motion.simulate", ask(true));
+    // The component's origin starts at 0 with the box 50 mm over the floor.
+    assert!((low(&rests) + 50.0).abs() < 1e-2, "{rests}");
+    let touch = &rests["contact"]["touches"][0];
+    assert!((num(&touch["time"]) - (2.0 * 50.0 / G).sqrt()).abs() < 5e-3, "{rests}");
+    assert_eq!(rests["contact"]["touches"].as_array().map(Vec::len), Some(1));
+}
+
+#[test]
+fn a_study_of_a_loose_part_plays_it_down_to_the_floor() {
+    let mut s = dropped();
+    let e = s.execute("motion.simulate_study", &json!({"duration": 0.5})).map(|v| v["keys"].clone());
+    assert!(e.is_err(), "without contact no joint moves: {e:?}");
+    let made = run(&mut s, "motion.simulate_study", json!({"name": "Fall", "duration": 0.5, "contact": true}));
+    assert_eq!((made["keys"].as_u64(), made["loose_parts"].as_u64()), (Some(0), Some(1)), "{made}");
+    assert!(made.get("warnings").is_none(), "{made}");
+    assert_eq!(height(&s, "Box"), 0.0, "the design does not move");
+    let study = s.doc.assembly.studies[0].clone();
+    assert!(study.loose.parts[0].frames.len() < 6, "at rest no more places are kept: {study:?}");
+    // Saved and opened, it plays the same.
+    let mut s = Session::opened(solidcraft_doc::format::read(&s.doc.to_json()).unwrap(), None);
+    assert_eq!(s.doc.assembly.studies[0], study);
+    for (step, want) in [(0, 0.0), (12, -50.0), (0, 0.0), (6, -50.0)] {
+        run(&mut s, "motion.play", json!({"study": "Fall", "step": step}));
+        assert!((height(&s, "Box") - want).abs() < 1e-2, "step {step}: {}", height(&s, "Box"));
+    }
+    // A new name keeps where the part goes; without the part the study has nothing of it.
+    run(&mut s, "motion.study", json!({"study": "Fall", "name": "Drop"}));
+    assert_eq!(s.doc.assembly.studies[0].loose, study.loose);
+    run(&mut s, "motion.play", json!({"study": "Drop", "step": 0}));
+    run(&mut s, "component.delete", json!({"component": "Box"}));
+    assert!(s.doc.assembly.studies.iter().all(|m| m.loose.is_empty()));
+}
+
+#[test]
+fn a_part_that_nothing_stops_is_named() {
+    let mut s = Session::default();
+    part(&mut s, "Wall", true, [10.0, 200.0, 200.0], [100.0, -100.0, -100.0]);
+    part(&mut s, "Box", false, [20.0; 3], [-10.0; 3]);
+    let made = run(&mut s, "motion.simulate_study", json!({"duration": 0.2, "contact": true}));
+    let warnings = made["warnings"].to_string();
+    assert!(warnings.contains("Box") && warnings.contains("nothing stops them"), "{made}");
+}
+
+/// An arm on a post falls onto a block whose top is 60 mm under the hinge and 50 to 60 mm out.
+fn arm_over_a_block() -> Session {
+    let mut s = Session::default();
+    part(&mut s, "Post", true, [10.0, 10.0, 100.0], [-5.0, -15.0, 0.0]);
+    part(&mut s, "Block", true, [10.0, 40.0, 30.0], [50.0, -20.0, 0.0]);
+    part(&mut s, "Arm", false, [90.0, 6.0, 8.0], [-5.0, -3.0, 86.0]);
+    let side = |name: &str| json!({"occurrence": name, "point": [0, -5, 90], "z": [0, 1, 0]});
+    run(&mut s, "joint.create", json!({"type": "revolute", "name": "Pin", "flip": true, "a": side("Post"), "b": side("Arm")}));
+    s
+}
+
+#[test]
+fn a_hinged_arm_stops_on_a_block_where_a_drive_with_contact_stops_it() {
+    let mut s = arm_over_a_block();
+    let made = run(&mut s, "motion.simulate_study", json!({"name": "Fall", "duration": 1.0, "contact": true}));
+    assert_eq!((made["keys"].as_u64(), made.get("loose_parts")), (Some(1), None), "{made}");
+    run(&mut s, "motion.play", json!({"study": "Fall", "step": 24}));
+    let at = joint_angle(&mut s, "Pin").abs();
+    assert!((42.25..42.35).contains(&at), "{at}");
+    // Without contact the arm goes on past the block.
+    let mut s = arm_over_a_block();
+    run(&mut s, "motion.simulate_study", json!({"name": "Fall", "duration": 1.0}));
+    let far = s.doc.assembly.studies[0].keys[0].points.iter().fold(0.0_f64, |m, p| m.max(p.1.abs()));
+    assert!(far.to_degrees() > 90.0, "{}", far.to_degrees());
+}
+
+/// A pusher a drive slides along the floor takes a loose box with it, and the study plays both.
+#[test]
+fn a_driven_part_pushes_a_loose_one_in_the_study() {
+    let mut s = Session::default();
+    part(&mut s, "Floor", true, [400.0, 200.0, 10.0], [-100.0, -100.0, -10.0]);
+    part(&mut s, "Pusher", false, [10.0, 40.0, 20.0], [-10.0, -20.0, 1.0]);
+    part(&mut s, "Box", false, [20.0; 3], [20.0, -10.0, 0.0]);
+    let side = |name: &str| json!({"occurrence": name, "point": [0, 0, 1], "z": [1, 0, 0], "x": [0, 1, 0]});
+    run(&mut s, "joint.create", json!({"type": "slider", "name": "Slide", "flip": true, "a": side("Floor"), "b": side("Pusher")}));
+    let slide = |mut s: Session, rate: f64| {
+        let s = &mut s;
+        let drives = json!([{"joint": "Slide", "profile": {"type": "linear", "rate": rate}}]);
+        let made = run(s, "motion.simulate_study", json!({"name": "Push", "duration": 1.0, "drives": drives, "contact": true}));
+        run(s, "motion.play", json!({"study": "Push", "step": 24}));
+        let worlds = |name: &str| {
+            let id = s.doc.occurrences.iter().find(|o| o.name.starts_with(name)).unwrap().id;
+            solidcraft_doc::joints::occurrence_world(&s.doc, id)[3]
+        };
+        (made, worlds("Pusher"), worlds("Box"))
+    };
+    // Toward the box, whichever way the joint counts.
+    let (made, pusher, pushed) = [60.0, -60.0].map(|rate| slide(s.scratch(), rate)).into_iter().find(|(_, pusher, _)| pusher[0] > 0.0).unwrap();
+    assert_eq!((made["keys"].as_u64(), made["loose_parts"].as_u64()), (Some(1), Some(1)), "{made}");
+    assert!((pusher[0] - 60.0).abs() < 1e-3, "{pusher:?}");
+    // 20 mm between them at the start.
+    assert!((pushed[0] - 40.0).abs() < 0.1 && pushed[2].abs() < 0.01, "{pushed:?}");
+}
+
+#[test]
+fn parts_in_each_other_at_the_start_are_said_to_pass_through() {
+    let mut s = dropped();
+    part(&mut s, "Sunk", false, [20.0; 3], [50.0, 50.0, -5.0]);
+    let r = run(&mut s, "motion.simulate", json!({"duration": 0.1, "contact": true}));
+    assert_eq!(r["contact"]["ignored"][0]["why"], "overlapping", "{r}");
+    assert!(r["warnings"].to_string().contains("Sunk"), "{r}");
+}
+
+/// Thirty loose boxes in stacks: they stay up, and it takes no more than a while.
+#[test]
+fn many_loose_parts_stay_stacked() {
+    let mut s = Session::default();
+    part(&mut s, "Floor", true, [400.0, 400.0, 10.0], [-200.0, -200.0, -10.0]);
+    for i in 0..30 {
+        let (column, level) = (f64::from(i % 10), f64::from(i / 10));
+        part(&mut s, &format!("Box{i}"), false, [20.0; 3], [-150.0 + 30.0 * column, 0.0, 20.0 * level + 1.0]);
+    }
+    let r = run(&mut s, "motion.simulate", json!({"duration": 0.5, "output_interval": 0.5, "contact": true}));
+    for g in r["samples"].as_array().unwrap().last().unwrap()["groups"].as_array().unwrap() {
+        assert!((num(&g["origin"][2]) + 1.0).abs() < 0.05, "{g}");
+    }
+}

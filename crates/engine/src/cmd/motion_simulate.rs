@@ -70,6 +70,10 @@ pub static COMMANDS: &[CommandSpec] = &[CommandSpec::new(CMD, "Simulate Motion",
          grows it resists with c·v, c·v² or the table's force (which ramps up from nothing over the first mm/s or deg/s of speed, longer with a long fixed step on a light mass), only then, and the return spring pushes back; the limit's stop takes over where \
          the stroke is used up (bottomed out); a damper on a driven or linked value is left out with a warning; a warning says when an impact absorbs more \
          than the per-impact capacity, or the energy absorbed over the run, extrapolated to an hour, more than the per-hour one); \
+         contact?: bool (default false: keep the parts from passing through each other: they stop, rest on, slide along and push each other, without bounce or \
+         friction; with contact sets enabled only the parts of the sets; curved faces count as their mesh; bodies that overlap at the start, or that a joint \
+         holds together and that touch there, are left out; a drive that pushes into something that can't move waits; reactions and drive efforts leave the contact \
+         forces out); \
          include_reactions?: bool (default false: per sample reactions: [{joint, force: [N], torque: [N·m]}], what the joint puts on its B side, world, about the joint frame's origin; the torque leaves out what drives, motors, joint springs, end-stops and dampers apply about the joint's free axis); \
          summary_only?: bool (default false: no samples, only the summary); \
          output_path?: file path (also writes the whole result, samples included, as JSON; the files an agent may write only) \
@@ -84,7 +88,7 @@ pub static COMMANDS: &[CommandSpec] = &[CommandSpec::new(CMD, "Simulate Motion",
          RMS values are over the output samples), impacts? (each arrival on a limit's stop, a compliant end-stop or a damper, by time: [{time, joint, index, \
          bound: min|max, element: end_stop|compliant_stop|damper, arrival_speed (deg/s or mm/s), peak_force? (N or N·m, dampers and compliant stops), impulse? \
          (N·s or N·m·s, rigid stops), absorbed_energy_j (a rigid stop takes the kinetic energy of what it stops, also counted as dissipated), stroke_used? (deg or \
-         mm), bottomed_out? (dampers)}]), output_path?, steps, max_constraint_error (the maximum absolute equation residual at output samples, \
+         mm), bottomed_out? (dampers)}]), contact? (with contact: {touches: [{a, b: {body, occurrence}, time (s), speed (mm/s)}], ignored?: [{a, b, why}], drives_waited (s)}), output_path?, steps, max_constraint_error (the maximum absolute equation residual at output samples, \
          in mm for translations, radians for angular links and dimensionless for axis alignment), redundant_equations, warnings. \
          Starts where the assembly is, at rest, \
          every body at its material's density; revolute, slider, cylindrical, planar, ball and rigid joints between rigid groups, \
@@ -363,7 +367,13 @@ fn run(s: &mut Session, p: &Value) -> Result<Value> {
     if keep && !(samples * per_sample as f64 <= MAX_OUTPUT as f64) {
         return Err(bad(CMD, format!("the run would return more than {MAX_OUTPUT} numbers: take a longer output_interval")));
     }
-    let traj = dyn_::simulate(&model, &settings).map_err(|e| {
+    let mut contact_warnings = Vec::new();
+    let meeting = if params.contact.unwrap_or(false) { contact::between(s, &map, &mut contact_warnings)? } else { None };
+    let ran = match &meeting {
+        Some(m) => dyn_::simulate_with_contacts(&model, &settings, &m.contacts).map(|(t, r)| (t, Some(m.report(&r, &mut contact_warnings)))),
+        None => dyn_::simulate(&model, &settings).map(|t| (t, None)),
+    };
+    let (traj, met) = ran.map_err(|e| {
         let unsolvable =
             matches!(e, dyn_::DynamicsError::Diverged { .. } | dyn_::DynamicsError::StepTooSmall { .. } | dyn_::DynamicsError::Singular { .. });
         bad(CMD, if unsolvable { format!("{e}{}", inputs::drive_hint(&map, &inputs)) } else { e.to_string() })
@@ -391,12 +401,14 @@ fn run(s: &mut Session, p: &Value) -> Result<Value> {
     warnings.extend(stops.warnings.iter().cloned());
     let (impacts, impact_warnings) = limits::report(&stops, &model, &map, &traj.impacts, &traj.stop_energy, duration);
     warnings.extend(impact_warnings);
-    // The simulation does not read contacts: a part runs through what `joint.drive` would stop it at.
+    warnings.extend(contact_warnings);
+    // Without `contact` the simulation does not read contacts: a part runs through what `joint.drive` would stop it at.
     let assembly = &s.doc.assembly;
-    if assembly.contact_enabled && (assembly.contact_all || assembly.contact_sets.iter().any(|c| !c.suppressed)) {
+    if !params.contact.unwrap_or(false) && assembly.contact_enabled && (assembly.contact_all || assembly.contact_sets.iter().any(|c| !c.suppressed)) {
         warnings.push("contact sets are enabled but motion.simulate does not use them: parts can pass through each other".to_string());
     }
     let mut out = SimulateResult {
+        contact: met,
         groups: map.groups.clone(),
         joints: map.joints.iter().map(|(id, _)| *id).collect(),
         links: map.links.clone(),
@@ -500,6 +512,9 @@ fn sample(map: &Mapping, s: &dyn_::Sample, first: &dyn_::Sample, ball_near: &mut
         drives: Vec::new(),
     })
 }
+
+#[path = "motion_simulate_contact.rs"]
+mod contact;
 
 #[path = "motion_simulate_inputs.rs"]
 mod inputs;

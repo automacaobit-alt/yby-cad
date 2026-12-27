@@ -375,6 +375,7 @@ impl Document {
         }
         for study in &mut assembly.studies {
             study.keys.retain(|k| !joints.contains(&k.joint));
+            study.forget_loose(|o| occurrences.contains(&o), |j| joints.contains(&j));
         }
         for view in &mut assembly.exploded {
             view.moves.retain(|(o, _)| !occurrences.contains(o));

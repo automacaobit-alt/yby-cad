@@ -3,7 +3,7 @@
 //! show while open (a study's pose, an explosion) is display only: pending occurrence moves,
 //! computed on a scratch copy of the design and put back when the dialog closes.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
 use cad_values::Vec3;
@@ -197,6 +197,8 @@ pub enum Mo {
         motor: Option<(u64, usize)>,
         /// The motor's speed: rpm for a turn, mm/s for a slide.
         speed: f64,
+        /// Keep the parts from passing through each other.
+        contact: bool,
     },
     Explode {
         name: String,
@@ -683,6 +685,7 @@ pub fn start(app: &SolveApp, id: &str) -> Option<(Kind, Vec<SelInput>)> {
                     gravity: usize::from(up_y),
                     motor: None,
                     speed: MOTOR_SPEED,
+                    contact: true,
                 },
                 vec![],
             )
@@ -901,6 +904,32 @@ fn study_params_now(
     })
 }
 
+/// Whether the saved study (its id) moves parts no joint holds: it plays without a key then.
+fn moves_loose_parts(s: &Session, study: Option<&str>) -> bool {
+    let id = study.and_then(|id| id.parse::<u64>().ok());
+    id.is_some_and(|id| s.doc.assembly.studies.iter().any(|m| m.id == id && !m.loose.is_empty()))
+}
+
+/// Says which parts a simulation let through each other because they were in each other at its
+/// start (`reply`: what `motion.simulate_study` returned).
+pub fn report_simulated(app: &mut SolveApp, reply: &Value) {
+    let name = |side: &Value| {
+        let placed = side["occurrence"].as_u64().and_then(|id| app.session.doc.occurrences.iter().find(|o| o.id == id));
+        placed.map_or_else(|| side["body"].as_str().unwrap_or_default().to_owned(), |o| o.name.clone())
+    };
+    let overlapping: BTreeSet<String> = reply["contact"]["ignored"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter(|pair| pair["why"] == "overlapping")
+        .map(|pair| format!("{} + {}", name(&pair["a"]), name(&pair["b"])))
+        .collect();
+    if !overlapping.is_empty() {
+        let parts = overlapping.into_iter().take(3).collect::<Vec<_>>().join(", ");
+        app.set_status(tr!("ui.simulate_overlapping", parts = &parts), false);
+    }
+}
+
 /// The study command's parameters.
 pub fn study_params(
     s: &Session,
@@ -931,7 +960,7 @@ pub fn study_params(
             Ok(obj)
         })
         .collect::<Result<_, String>>()?;
-    if keys.is_empty() && configs.is_empty() && model_params.is_empty() {
+    if keys.is_empty() && configs.is_empty() && model_params.is_empty() && !moves_loose_parts(s, study) {
         return Err("add a key for a joint first".into());
     }
     let mut p = json!({"name": name, "steps": steps, "keys": keys});
@@ -1212,6 +1241,7 @@ fn study_model_preview(
         keys: Vec::new(),
         configs: sorted_configs,
         params: sorted_params,
+        loose: Default::default(),
     };
     let state_key = (probe.active_config_at(f64::from(step)).map(str::to_string), probe.active_params_at(f64::from(step)));
     if !preview.states.contains_key(&state_key) {
@@ -1499,7 +1529,7 @@ pub fn rows(app: &mut SolveApp, host: &mut impl ToolBody, k: &mut Mo, inputs: &m
             }
         }
         Mo::MotionStudy { .. } => enter = motion_study_rows(app, host, k, inputs),
-        Mo::Simulate { name, seconds, gravity, motor, speed } => {
+        Mo::Simulate { name, seconds, gravity, motor, speed, contact } => {
             let ways = GRAVITY.map(|(label, _)| label);
             let values = drivable(app);
             let mut at = motor.and_then(|m| values.iter().position(|v| (v.joint, v.index) == m)).map_or(0, |i| i + 1);
@@ -1516,6 +1546,7 @@ pub fn rows(app: &mut SolveApp, host: &mut impl ToolBody, k: &mut Mo, inputs: &m
                 let unit = if v.angle { "rpm" } else { "mm/s" };
                 host.show([Field::numeric("simulate_speed", Numeric::Number("Speed", speed, -FASTEST_MOTOR..=FASTEST_MOTOR, 1.0, unit))]);
             }
+            host.show([Field::toggle("simulate_contact", tr!("ui.simulate_contact"), contact)]);
             host.show([Field::hint("simulate_hint", tr!("ui.simulate_hint"))]);
         }
         Mo::Explode { name, scale, preview, saved, shown, error } => {
@@ -1601,7 +1632,7 @@ fn motion_study_rows(app: &mut SolveApp, host: &mut impl ToolBody, k: &mut Mo, i
     let moving = joints_moving(app);
     if moving.is_empty() {
         host.show([Field::hint("ms_no_moving_joints", solidcraft_ui_text::tr_label("no joint that moves yet"))]);
-        if tracks.is_empty() {
+        if tracks.is_empty() && !moves_loose_parts(&app.session, study.as_deref()) {
             return enter;
         }
     }
@@ -1870,10 +1901,10 @@ pub fn commands(app: &SolveApp, k: &Mo, inputs: &[SelInput]) -> Result<Vec<(Stri
         Mo::MotionStudy { name, study, steps, tracks, configs, params, .. } => {
             vec![("motion.study".into(), study_params(&app.session, name, study.as_deref(), steps, tracks, configs, params)?)]
         }
-        Mo::Simulate { name, seconds, gravity, motor, speed } => {
+        Mo::Simulate { name, seconds, gravity, motor, speed, contact } => {
             let way = GRAVITY.get(*gravity).map_or([0.0, 0.0, -1.0], |(_, way)| *way);
             let gravity = way.map(|x| x * STANDARD_GRAVITY);
-            let mut params = json!({"name": name, "duration": seconds, "fps": STEPS_PER_S, "gravity": gravity});
+            let mut params = json!({"name": name, "duration": seconds, "fps": STEPS_PER_S, "gravity": gravity, "contact": contact});
             if let Some((joint, index)) = motor {
                 let j = app.session.doc.joint(*joint).ok_or_else(|| tr!("motion.missing_track_joint").to_owned())?;
                 // A turn a minute is 6 degrees a second.
@@ -2062,6 +2093,42 @@ mod tests {
         h.frames(2);
         let (wide, picks) = card(&h);
         assert!(wide > 2.0 * small && picks == 3, "{small} to {wide}, {picks} picks");
+    }
+
+    /// A part nothing holds falls onto the floor: contact is on without asking, and its study, with
+    /// no joint to key, opens playing and shows the part on its way.
+    #[test]
+    fn a_loose_part_lands_in_the_simulation_and_its_study_plays() {
+        let mut h = crate::scenario::Harness::new();
+        for (name, size, corner) in [("Floor", [200, 200, 10], [-100, -100, -10]), ("Box", [20, 20, 20], [-10, -10, 50])] {
+            h.app.run("component.activate", json!({"component": "root"})).unwrap();
+            h.app.run("component.create", json!({"name": name, "grounded": name == "Floor"})).unwrap();
+            h.app.run("solid.box", json!({"length": size[0], "width": size[1], "height": size[2], "corner": corner})).unwrap();
+        }
+        h.app.start("motion.simulate_study");
+        h.frames(3);
+        let Some(Kind::Motion(Mo::Simulate { seconds, gravity, contact, .. })) = h.app.dialog.as_mut().map(|d| &mut d.kind) else {
+            panic!("no simulation window: {:?}", h.app.status);
+        };
+        assert!(*contact, "contact is on without asking");
+        (*seconds, *gravity) = (1.0, 0);
+        h.frames(1);
+        h.step(&json!({"click": {"handle": "dialog:ok"}})).unwrap();
+        h.settle();
+        h.frames(2);
+        let studies = &h.app.session.doc.assembly.studies;
+        assert_eq!((studies.len(), studies[0].keys.len(), studies[0].loose.parts.len()), (1, 0, 1), "{:?}", h.app.status);
+        let Some(Kind::Motion(Mo::MotionStudy { playing, step, error, .. })) = h.app.dialog.as_mut().map(|d| &mut d.kind) else {
+            panic!("the study did not open: {:?}", h.app.status);
+        };
+        assert!(*playing && error.is_none(), "{error:?}");
+        (*playing, *step) = (false, 24.0);
+        h.settle();
+        h.frames(3);
+        let part = h.app.session.doc.assembly.studies[0].loose.parts[0].occurrence;
+        let shown = h.app.session.drag_preview.as_ref().and_then(|d| d.moves.get(&part)).or_else(|| h.app.session.pending_moves.get(&part));
+        let at = shown.unwrap_or_else(|| panic!("the box is not shown moved: {:?}", h.app.status));
+        assert!((at[3][2] + 50.0).abs() < 0.01, "on the floor, 50 mm lower: {at:?}");
     }
 
     /// A motor picked in Simulate with Gravity turns its joint at the speed given, in rpm.

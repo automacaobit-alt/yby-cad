@@ -433,9 +433,110 @@ pub struct MotionStudy {
     pub configs: Vec<StudyConfigKey>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub params: Vec<StudyParamKey>,
+    /// Where the parts that nothing holds to the ground go.
+    #[serde(default, skip_serializing_if = "LooseMotion::is_empty")]
+    pub loose: LooseMotion,
+}
+
+/// The motion of parts no joint holds to anything grounded, as a simulation left it: driving
+/// joints does not place them, so a study keeps where they are.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct LooseMotion {
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    /// Each after the parts it is nested in: a placement is found from where those already are.
+    pub parts: Vec<LoosePart>,
+    /// The values of the joints between such parts, which follow from where the parts are.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub values: Vec<StudyKey>,
+}
+
+/// Where one occurrence goes along a study.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct LoosePart {
+    pub occurrence: u64,
+    /// The occurrence's placement in the frame that moves.
+    pub place: crate::Mat,
+    /// Where that frame is, by step; held before the first and after the last.
+    pub frames: Vec<LooseFrame>,
+}
+
+/// A frame of the world at a step: its origin and its X and Z axes.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+pub struct LooseFrame {
+    pub step: f64,
+    pub origin: Vec3,
+    pub x: Vec3,
+    pub z: Vec3,
+}
+
+impl LooseFrame {
+    /// The frame as a placement.
+    pub fn mat(&self) -> Option<crate::Mat> {
+        crate::joints::frame(self.origin, self.z, Some(self.x))
+    }
+
+    fn is_usable(&self) -> bool {
+        self.step.is_finite() && [self.origin, self.x, self.z].iter().all(|v| v.is_finite()) && self.mat().is_some_and(|m| crate::is_placement(&m))
+    }
+}
+
+impl LooseMotion {
+    /// The most frames the parts of one study may have together.
+    pub const MAX_FRAMES: usize = 200_000;
+
+    pub fn is_empty(&self) -> bool {
+        self.parts.is_empty() && self.values.is_empty()
+    }
+
+    /// Why a design file's loose motion can't be used, if it can't.
+    pub(crate) fn damage(&self) -> Option<&'static str> {
+        let frames = self.parts.iter().map(|p| p.frames.len()).fold(0, usize::saturating_add);
+        if frames > Self::MAX_FRAMES {
+            return Some("too many part placements");
+        }
+        let usable = |p: &LoosePart| {
+            crate::is_placement(&p.place)
+                && p.frames.iter().all(LooseFrame::is_usable)
+                && p.frames.windows(2).all(|w| matches!(w, [a, b] if a.step < b.step))
+        };
+        if !self.parts.iter().all(usable) {
+            return Some("an invalid part placement");
+        }
+        if !self.values.iter().flat_map(|k| &k.points).all(|(step, v)| step.is_finite() && v.is_finite() && v.abs() < crate::joints::MAX_EXPR_VALUE) {
+            return Some("an invalid joint value");
+        }
+        None
+    }
+}
+
+impl LoosePart {
+    /// The occurrence's world placement at `step`; `None` without frames.
+    pub fn world_at(&self, step: f64) -> Option<crate::Mat> {
+        let after = self.frames.partition_point(|f| f.step <= step);
+        let (a, b) = (after.checked_sub(1).and_then(|i| self.frames.get(i)), self.frames.get(after));
+        let frame = match (a, b) {
+            (Some(a), Some(b)) => {
+                let u = (step - a.step) / (b.step - a.step);
+                let mix = |p: Vec3, q: Vec3| p + (q - p) * u;
+                // Halfway round there is no way to tell between: the nearer end then.
+                LooseFrame { step, origin: mix(a.origin, b.origin), x: mix(a.x, b.x), z: mix(a.z, b.z) }
+                    .mat()
+                    .or_else(|| if u < 0.5 { a.mat() } else { b.mat() })
+            }
+            (Some(f), None) | (None, Some(f)) => f.mat(),
+            (None, None) => None,
+        }?;
+        Some(crate::mat_mul(&frame, &self.place))
+    }
 }
 
 impl MotionStudy {
+    /// Lets go of what the study holds of the occurrences and joints `gone` name.
+    pub fn forget_loose(&mut self, occurrence_gone: impl Fn(u64) -> bool, joint_gone: impl Fn(u64) -> bool) {
+        self.loose.parts.retain(|p| !occurrence_gone(p.occurrence));
+        self.loose.values.retain(|k| !joint_gone(k.joint));
+    }
+
     /// Whether this study keys configuration switches or parameter overrides alongside/instead of joints.
     pub fn has_model_keys(&self) -> bool {
         !self.configs.is_empty() || !self.params.is_empty()
@@ -572,7 +673,15 @@ mod tests {
 
         // Adding the study referencing `stroke` and local `t`: `used_params` includes `stroke` (via curve_exprs)
         // and parameter renaming skips local `t` on curves, while blocking renames to `t`/`step` when referenced.
-        doc.assembly.studies.push(MotionStudy { id: 1, name: "S".into(), steps: 10, keys: vec![curve_key], configs: Vec::new(), params: Vec::new() });
+        doc.assembly.studies.push(MotionStudy {
+            id: 1,
+            name: "S".into(),
+            steps: 10,
+            keys: vec![curve_key],
+            configs: Vec::new(),
+            params: Vec::new(),
+            loose: Default::default(),
+        });
         assert!(doc.rename_param("t", "thick").is_ok());
         assert_eq!(doc.assembly.studies[0].keys[0].curve(0), Some("stroke * t^2 + step"));
         assert!(doc.rename_param("stroke", "travel").is_ok());
@@ -606,6 +715,7 @@ mod tests {
                 StudyParamKey { step: 5, name: "gap".into(), value: "base * 2".into() },
                 StudyParamKey { step: 15, name: "angle".into(), value: "45 deg".into() },
             ],
+            loose: Default::default(),
         };
         assert_eq!(study.active_config_at(0.0), Some("Closed"));
         assert_eq!(study.active_config_at(9.5), Some("Closed"));

@@ -197,6 +197,7 @@ fn every_source() -> Document {
         }],
         configs: Vec::new(),
         params: vec![StudyParamKey { step: 0, name: "study_target".into(), value: "study_value * 2".into() }],
+        loose: Default::default(),
     });
     // `rule_cond` a second time: the former list held it twice.
     doc.params.push(param("user", "param_ref + rule_cond", false));

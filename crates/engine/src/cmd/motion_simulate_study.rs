@@ -4,19 +4,24 @@
 //! loop asks the loop solver for values it finds itself, so only the values the others follow from
 //! are keyed: every joint outside a loop, and in loops one joint after another until the study
 //! gives the simulation's positions. Links' followers are never keyed.
+//!
+//! No joint value says where a part is that nothing holds to the ground: with `contact` the study
+//! keeps where such parts go themselves (`LooseMotion`).
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use cad_values::Vec3;
 use serde_json::{Value, json};
 use solidcraft_doc::joints;
-use solidcraft_doc::motion::{MotionStudy, StudyKey};
+use solidcraft_doc::motion::{LooseFrame, LooseMotion, LoosePart, MotionStudy, StudyKey};
+use solidcraft_doc::{is_placement, mat_inverse, mat_mul};
+use solidcraft_geom::Vec3Geom;
 
 use super::{Mapping, finite_positive, model_of};
 use crate::cmd::CommandSpec;
 use crate::cmd::motion::{drive_with_contact, keyed, study, values_at};
 use crate::params::bad;
-use crate::schema::motion_simulate::SimulateResult;
+use crate::schema::motion_simulate::{SimulateResult, SimulatedContact, SimulationSample};
 use crate::schema::motion_simulate_study::{SimulateStudyParams, SimulatedStudy};
 use crate::schema::{TypedContract, output_schema_for};
 use crate::{EngineError, Result, Session};
@@ -43,8 +48,8 @@ pub(crate) static COMMANDS: &[CommandSpec] = &[CommandSpec::new(CMD, "Simulate w
     .output(output_schema_for::<SimulatedStudy>)
     .params(
         "duration: s (> 0); name?; fps?: steps of the study for each second, 1…240 (default 24: real time in the Motion Study window; at most 9999 steps in all); \
-         gravity?: [x,y,z] mm/s² (default [0,0,-9806.65]); drives?, forces?, use_joint_dynamics?: as motion.simulate takes them \
-         → study, name, steps, keys (the joint values keyed: closed loops and motion links follow them), max_difference (deg or mm, from the simulation), warnings? \
+         gravity?: [x,y,z] mm/s² (default [0,0,-9806.65]); drives?, forces?, use_joint_dynamics?, contact?: as motion.simulate takes them; with contact the study also keeps where the parts go that no joint holds to the ground \
+         → study, name, steps, keys (the joint values keyed: closed loops and motion links follow them), loose_parts? (parts kept that way), contact? (as motion.simulate's), max_difference (deg or mm, from the simulation), warnings? \
          - simulates the assembly from where it is, at rest, and keeps the motion as a motion study for motion.play and motion.export_animation; \
          refused when nothing moves",
     )];
@@ -85,15 +90,23 @@ fn run(s: &mut Session, p: &Value) -> Result<Value> {
     let result: SimulateResult =
         serde_json::from_value(super::run(s, &Value::Object(inputs))?).map_err(|e| EngineError::Other(format!("{CMD}: {e}")))?;
     let (_, map) = model_of(s, Vec3::ZERO)?;
-    let tracks = tracks(s, &map, &result, interval);
-    if !tracks.iter().any(|t| t.range > STILL) {
+    let samples = by_step(&result, interval);
+    let ends = ends(s, &map);
+    let loose_groups = if params.contact.unwrap_or(false) { loose_groups(&map, &ends) } else { BTreeSet::new() };
+    let is_loose = |t: &Track| ends.get(&t.joint).is_some_and(|(a, b)| [a, b].into_iter().flatten().any(|g| loose_groups.contains(g)));
+    let (apart, tracks): (Vec<Track>, Vec<Track>) = tracks(&map, &ends, &samples).into_iter().partition(is_loose);
+    let loose = LooseMotion {
+        parts: loose_parts(s, &map, &loose_groups, &samples)?,
+        values: apart.iter().filter(|t| t.range > STILL).map(Track::key).collect(),
+    };
+    if loose.is_empty() && !tracks.iter().any(|t| t.range > STILL) {
         return Err(bad(
             CMD,
             "nothing moves in this run: the parts are at rest where they are. Drive a joint to another position first, or choose another gravity direction",
         ));
     }
-    let last = tracks.iter().map(|t| t.points.len()).max().unwrap_or(1).saturating_sub(1).max(1);
-    let (keys, difference) = driving(s, &tracks, last)?;
+    let last = samples.len().saturating_sub(1).max(1);
+    let (keys, difference) = if !loose.is_empty() && !tracks.iter().any(Track::drives) { (Vec::new(), 0.0) } else { driving(s, &tracks, last)? };
     let mut request = json!({
         "steps": last,
         "keys": keys.iter().filter_map(|i| tracks.get(*i)).map(|t| json!({
@@ -105,7 +118,15 @@ fn run(s: &mut Session, p: &Value) -> Result<Value> {
     }
     let saved = study(s, &request)?;
     let text = |key: &str| saved.get(key).cloned().unwrap_or_default();
+    let made = text("study").as_u64().ok_or_else(|| EngineError::Other(format!("{CMD}: the study was not made")))?;
     let mut warnings = result.warnings;
+    warnings.extend(falling(s, &map, &loose_groups, &loose, &result.contact));
+    let loose_parts = loose.parts.len();
+    if !loose.is_empty()
+        && let Some(m) = s.doc_mut().assembly.studies.iter_mut().find(|m| m.id == made)
+    {
+        m.loose = loose;
+    }
     if let Ok(more) = serde_json::from_value::<Vec<String>>(text("warnings")) {
         warnings.extend(more);
     }
@@ -115,10 +136,12 @@ fn run(s: &mut Session, p: &Value) -> Result<Value> {
         ));
     }
     let out = SimulatedStudy {
-        study: text("study").as_u64().ok_or_else(|| EngineError::Other(format!("{CMD}: the study was not made")))?,
+        study: made,
         name: text("name").as_str().unwrap_or_default().to_string(),
         steps: u32::try_from(last).unwrap_or(u32::MAX),
         keys: keys.len(),
+        loose_parts,
+        contact: result.contact,
         max_difference: difference,
         warnings,
         param_warnings: Vec::new(),
@@ -126,8 +149,27 @@ fn run(s: &mut Session, p: &Value) -> Result<Value> {
     serde_json::to_value(out).map_err(|e| EngineError::Other(e.to_string()))
 }
 
-/// The simulated joint values, one point for each step.
-fn tracks(s: &Session, map: &Mapping, result: &SimulateResult, interval: f64) -> Vec<Track> {
+impl Track {
+    /// Whether the study can key it: it moves, and no motion link gives it.
+    fn drives(&self) -> bool {
+        self.range > STILL && !self.follows
+    }
+
+    /// As a study keeps it (radians and mm).
+    fn key(&self) -> StudyKey {
+        StudyKey {
+            joint: self.joint,
+            index: self.index,
+            points: self.points.iter().enumerate().map(|(i, v)| (i as f64, if self.angle { v.to_radians() } else { *v })).collect(),
+            exprs: Vec::new(),
+            easings: Vec::new(),
+            curves: Vec::new(),
+        }
+    }
+}
+
+/// The run's samples, one for each step.
+fn by_step(result: &SimulateResult, interval: f64) -> Vec<&SimulationSample> {
     // The run can end with a sample a rounding away from the one before.
     let mut samples = Vec::with_capacity(result.samples.len());
     for sample in &result.samples {
@@ -135,7 +177,11 @@ fn tracks(s: &Session, map: &Mapping, result: &SimulateResult, interval: f64) ->
             samples.push(sample);
         }
     }
-    let ends = ends(s, map);
+    samples
+}
+
+/// The simulated joint values, one point for each step.
+fn tracks(map: &Mapping, ends: &Ends, samples: &[&SimulationSample]) -> Vec<Track> {
     let mut out = Vec::new();
     for (at, (joint, kind)) in map.joints.iter().enumerate() {
         for index in 0..kind.dofs().len() {
@@ -147,7 +193,7 @@ fn tracks(s: &Session, map: &Mapping, result: &SimulateResult, interval: f64) ->
                 angle: kind.is_angle(index),
                 range: if points.is_empty() { 0.0 } else { hi - lo },
                 points,
-                in_loop: closes(&ends, *joint),
+                in_loop: closes(ends, *joint),
                 grounded: ends.get(joint).is_some_and(|(a, b)| a.is_none() || b.is_none()),
                 follows: map.link_followers.contains(&(*joint, index)),
             });
@@ -184,9 +230,124 @@ fn closes(ends: &Ends, joint: u64) -> bool {
     reached.contains(to)
 }
 
+/// The moving groups that no chain of simulated joints holds to the ground.
+fn loose_groups(map: &Mapping, ends: &Ends) -> BTreeSet<usize> {
+    let mut beside: BTreeMap<Option<usize>, Vec<Option<usize>>> = BTreeMap::new();
+    for (a, b) in ends.values() {
+        beside.entry(*a).or_default().push(*b);
+        beside.entry(*b).or_default().push(*a);
+    }
+    let mut held = BTreeSet::from([None]);
+    let mut next = vec![None];
+    while let Some(at) = next.pop() {
+        for other in beside.get(&at).into_iter().flatten() {
+            if held.insert(*other) {
+                next.push(*other);
+            }
+        }
+    }
+    map.bodies.keys().copied().filter(|g| !held.contains(&Some(*g))).collect()
+}
+
+/// Where the parts of the loose groups that move go, by step.
+fn loose_parts(s: &Session, map: &Mapping, groups: &BTreeSet<usize>, samples: &[&SimulationSample]) -> Result<Vec<LoosePart>> {
+    if groups.is_empty() {
+        return Ok(Vec::new());
+    }
+    // Where the parts are shown, as the run started from.
+    let mut doc = s.doc.active_assembly().into_owned();
+    for o in &mut doc.occurrences {
+        if let Some(m) = s.pending_moves.get(&o.id) {
+            o.transform = *m;
+        }
+    }
+    let unplaced = || EngineError::Other(format!("{CMD}: a part has no placement"));
+    let mut out = Vec::new();
+    let mut total = 0_usize;
+    for group in groups {
+        let Some(body) = map.bodies.get(group) else { continue };
+        let frames = frames(samples, *group);
+        if frames.len() < 2 {
+            continue;
+        }
+        let start = LooseFrame { step: 0.0, origin: body.center - body.axes.mul_vec(body.local_center), x: body.axes.col(0), z: body.axes.col(2) };
+        let back = start.mat().and_then(|m| mat_inverse(&m)).ok_or_else(unplaced)?;
+        let members: Vec<_> = doc.occurrences.iter().filter(|o| map.group_of.get(&o.id) == Some(group)).collect();
+        let components: BTreeSet<u64> = members.iter().map(|o| o.component).collect();
+        // A part inside another of the group goes with it.
+        for o in members.iter().filter(|o| !components.contains(&o.parent)) {
+            total = total.saturating_add(frames.len());
+            if total > LooseMotion::MAX_FRAMES {
+                return Err(bad(
+                    CMD,
+                    "too many loose parts for a study this long: take a shorter duration, fewer fps, or ground the parts that need not move",
+                ));
+            }
+            let place = mat_mul(&back, &joints::occurrence_world(&doc, o.id));
+            if !is_placement(&place) {
+                return Err(unplaced());
+            }
+            out.push(LoosePart { occurrence: o.id, place, frames: frames.clone() });
+        }
+    }
+    let parent: BTreeMap<u64, u64> = doc.occurrences.iter().map(|o| (o.id, o.parent)).collect();
+    out.sort_by_cached_key(|p| parent.get(&p.occurrence).map_or(0, |c| doc.first_path(*c).len()));
+    Ok(out)
+}
+
+/// A group's frames by step, without those between two like them; one when it stands still.
+fn frames(samples: &[&SimulationSample], group: usize) -> Vec<LooseFrame> {
+    // A millionth of a mm, and as much of a turn, is all a file needs.
+    let round = |v: [f64; 3], to: f64| {
+        let [x, y, z] = v.map(|x| (x * to).round() / to);
+        Vec3::new(x, y, z)
+    };
+    let all: Vec<LooseFrame> = samples
+        .iter()
+        .enumerate()
+        .filter_map(|(step, sample)| {
+            let g = sample.groups.iter().find(|g| g.group == group)?;
+            Some(LooseFrame { step: step as f64, origin: round(g.origin, 1e6), x: round(g.x, 1e9), z: round(g.z, 1e9) })
+        })
+        .collect();
+    let like = |a: &LooseFrame, b: &LooseFrame| a.origin.dist(b.origin) < STILL && a.x.dist(b.x) < STILL * 1e-2 && a.z.dist(b.z) < STILL * 1e-2;
+    let mut out: Vec<LooseFrame> = Vec::new();
+    for (i, frame) in all.iter().enumerate() {
+        let as_last = out.last().is_some_and(|last| like(last, frame));
+        // The last of a stretch at rest stays: the way on starts there, not where the rest did.
+        let as_next = all.get(i + 1).is_none_or(|next| like(frame, next));
+        if !(as_last && as_next) {
+            out.push(*frame);
+        }
+    }
+    out
+}
+
+/// What to say about the loose parts that meet nothing on their way.
+fn falling(s: &Session, map: &Mapping, groups: &BTreeSet<usize>, loose: &LooseMotion, met: &Option<SimulatedContact>) -> Option<String> {
+    let touched: BTreeSet<usize> = met
+        .iter()
+        .flat_map(|c| &c.touches)
+        .flat_map(|t| [t.a.occurrence, t.b.occurrence])
+        .filter_map(|o| map.group_of.get(&o).copied())
+        .filter(|g| groups.contains(g))
+        .collect();
+    let names: Vec<String> = loose
+        .parts
+        .iter()
+        .filter(|p| map.group_of.get(&p.occurrence).is_some_and(|g| !touched.contains(g)))
+        .filter_map(|p| s.doc.occurrences.iter().find(|o| o.id == p.occurrence))
+        .map(|o| format!("`{}`", o.name))
+        .collect();
+    let more = names.len().saturating_sub(3);
+    let listed = names.iter().take(3).cloned().collect::<Vec<_>>().join(", ");
+    let more = if more > 0 { format!(" and {more} more") } else { String::new() };
+    (!names.is_empty()).then(|| format!("no joint holds {listed}{more} and nothing stops them in this run: ground a part under them, or join them"))
+}
+
 /// The tracks to key, and how far the study then is from the simulation.
 fn driving(s: &Session, tracks: &[Track], last: usize) -> Result<(Vec<usize>, f64)> {
-    let moves = |t: &Track| t.range > STILL && !t.follows;
+    let moves = Track::drives;
     let mut keys: Vec<usize> = tracks.iter().enumerate().filter(|(_, t)| moves(t) && !t.in_loop).map(|(i, _)| i).collect();
     // In a loop, the joint that turns the furthest at the ground first: a crank gives its slider's
     // position everywhere, a slider does not give its crank's at the ends of its stroke.
@@ -222,20 +383,10 @@ fn differences(s: &Session, tracks: &[Track], keys: &[usize], last: usize) -> Ve
         id: 0,
         name: "simulation".into(),
         steps: u32::try_from(last).unwrap_or(u32::MAX),
-        keys: keys
-            .iter()
-            .filter_map(|i| tracks.get(*i))
-            .map(|t| StudyKey {
-                joint: t.joint,
-                index: t.index,
-                points: t.points.iter().enumerate().map(|(i, v)| (i as f64, if t.angle { v.to_radians() } else { *v })).collect(),
-                exprs: Vec::new(),
-                easings: Vec::new(),
-                curves: Vec::new(),
-            })
-            .collect(),
+        keys: keys.iter().filter_map(|i| tracks.get(*i)).map(Track::key).collect(),
         configs: Vec::new(),
         params: Vec::new(),
+        loose: Default::default(),
     };
     let given = keyed(&study);
     let mut copy = s.scratch();

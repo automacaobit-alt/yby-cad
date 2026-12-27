@@ -11,10 +11,12 @@
     "joint.made_components": "أصبحت {bodies} الآن مكوّنات مستقلة، لكي تتمكن الوصلة من ربطها.",
     "motion.default_name": "دراسة الحركة {number}",
     "ui.motion_edit_study": "تحرير الدراسة…",
+    "ui.simulate_contact": "منع تداخل الأجزاء",
     "ui.simulate_gravity": "اتجاه الجاذبية",
     "ui.simulate_hint": "تبدأ الأجزاء من مواضعها الحالية. يدير المحرك وصلته أو يزلقها بسرعة ثابتة. تصبح الحركة دراسة حركة تُفتح وهي قيد التشغيل.",
     "ui.simulate_motor": "المحرك على",
-    "ui.simulate_no_motor": "بدون محرك"
+    "ui.simulate_no_motor": "بدون محرك",
+    "ui.simulate_overlapping": "تبدأ هذه الأجزاء متداخلة، لذلك تمر عبر بعضها: {parts}"
   },
   "en": {
     "Edge midpoint": "Edge midpoint",
@@ -28,10 +30,12 @@
     "joint.made_components": "{bodies} are components of their own now, so a joint can hold them.",
     "motion.default_name": "Motion Study{number}",
     "ui.motion_edit_study": "Edit Study…",
+    "ui.simulate_contact": "Contact between parts",
     "ui.simulate_gravity": "Gravity toward",
     "ui.simulate_hint": "The parts start from where they are. A motor turns or slides its joint at a steady speed. The motion becomes a motion study, which opens playing.",
     "ui.simulate_motor": "Motor on",
-    "ui.simulate_no_motor": "No motor"
+    "ui.simulate_no_motor": "No motor",
+    "ui.simulate_overlapping": "These parts start inside each other, so they pass through each other: {parts}"
   },
   "he": {
     "Edge midpoint": "אמצע הקצה",
@@ -45,10 +49,12 @@
     "joint.made_components": "{bodies} הם כעת רכיבים נפרדים, כדי שמפרק יוכל לחבר אותם.",
     "motion.default_name": "חקר תנועה {number}",
     "ui.motion_edit_study": "עריכת החקר…",
+    "ui.simulate_contact": "מגע בין חלקים",
     "ui.simulate_gravity": "כיוון הכבידה",
     "ui.simulate_hint": "החלקים מתחילים מהמקום שבו הם נמצאים. מנוע מסובב או מחליק את המפרק שלו במהירות קבועה. התנועה הופכת לחקר תנועה, שנפתח ומתנגן.",
     "ui.simulate_motor": "מנוע על",
-    "ui.simulate_no_motor": "ללא מנוע"
+    "ui.simulate_no_motor": "ללא מנוע",
+    "ui.simulate_overlapping": "החלקים האלה מתחילים זה בתוך זה, ולכן הם עוברים זה דרך זה: {parts}"
   },
   "ja": {
     "Edge midpoint": "エッジの中点",
@@ -62,10 +68,12 @@
     "joint.made_components": "ジョイントで接続できるように、{bodies} をそれぞれコンポーネントにしました。",
     "motion.default_name": "モーション スタディ{number}",
     "ui.motion_edit_study": "スタディを編集…",
+    "ui.simulate_contact": "部品どうしの接触",
     "ui.simulate_gravity": "重力の向き",
     "ui.simulate_hint": "部品は今の位置から動き始めます。モーターは選んだジョイントを一定の速度で回転またはスライドさせます。動きはモーションスタディとして保存され、再生されます。",
     "ui.simulate_motor": "モーターの位置",
-    "ui.simulate_no_motor": "モーターなし"
+    "ui.simulate_no_motor": "モーターなし",
+    "ui.simulate_overlapping": "次の部品は最初から重なっているため、互いに通り抜けます: {parts}"
   },
   "pt-BR": {
     "Edge midpoint": "Meio da aresta",
@@ -181,10 +189,12 @@
     "ui.exploded_views_assembled": "Montado",
     "ui.motion_edit_study": "Editar estudo…",
     "ui.pen_report_contact": "Contato",
+    "ui.simulate_contact": "Contato entre peças",
     "ui.simulate_gravity": "Gravidade para",
     "ui.simulate_hint": "As peças partem de onde estão. O motor gira ou empurra a junta escolhida em velocidade constante. O movimento vira um estudo de movimento, que abre tocando.",
     "ui.simulate_motor": "Motor em",
-    "ui.simulate_no_motor": "Sem motor"
+    "ui.simulate_no_motor": "Sem motor",
+    "ui.simulate_overlapping": "Estas peças já começam uma dentro da outra e por isso se atravessam: {parts}"
   },
   "vi": {
     "Edge midpoint": "Trung điểm cạnh",
@@ -198,10 +208,12 @@
     "joint.made_components": "{bodies} giờ là các chi tiết riêng, để khớp có thể nối chúng.",
     "motion.default_name": "Nghiên cứu chuyển động {number}",
     "ui.motion_edit_study": "Chỉnh sửa nghiên cứu…",
+    "ui.simulate_contact": "Tiếp xúc giữa các chi tiết",
     "ui.simulate_gravity": "Hướng trọng lực",
     "ui.simulate_hint": "Các chi tiết bắt đầu từ vị trí hiện tại. Động cơ quay hoặc trượt khớp của nó với tốc độ không đổi. Chuyển động trở thành một nghiên cứu chuyển động, được mở ra và phát ngay.",
     "ui.simulate_motor": "Động cơ tại",
-    "ui.simulate_no_motor": "Không có động cơ"
+    "ui.simulate_no_motor": "Không có động cơ",
+    "ui.simulate_overlapping": "Các chi tiết này nằm lồng vào nhau ngay từ đầu nên đi xuyên qua nhau: {parts}"
   },
   "zh": {
     "Edge midpoint": "边中点",
@@ -215,9 +227,11 @@
     "joint.made_components": "{bodies} 现在各自成为组件，可以用关节连接。",
     "motion.default_name": "运动研究{number}",
     "ui.motion_edit_study": "编辑算例…",
+    "ui.simulate_contact": "零件之间的接触",
     "ui.simulate_gravity": "重力方向",
     "ui.simulate_hint": "零件从当前位置开始运动。电机以恒定速度转动或推动所选关节。运动会保存为运动算例并开始播放。",
     "ui.simulate_motor": "电机位置",
-    "ui.simulate_no_motor": "无电机"
+    "ui.simulate_no_motor": "无电机",
+    "ui.simulate_overlapping": "这些零件一开始就相互重叠，因此会彼此穿过：{parts}"
   }
 }

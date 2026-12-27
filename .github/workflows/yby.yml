@@ -8,7 +8,7 @@ on:
       tarefa:
         description: O que fazer
         type: choice
-        options: [testes, programa, os dois, arquivos, instalador, navegador, fotos, calculo]
+        options: [testes, programa, os dois, arquivos, instalador, navegador, fotos, calculo, conferir]
         default: testes
       testes:
         description: Quais testes rodar
@@ -141,6 +141,29 @@ jobs:
       - name: Conferir o codigo
         if: always()
         run: cargo clippy -p solidcraft-dynamics --lib --tests --profile ci --locked -- -D warnings
+
+  # So confere se o programa inteiro compila, testes incluidos, sem monta-lo nem roda-lo.
+  conferir:
+    name: Conferir (${{ matrix.nome }})
+    if: inputs.tarefa == 'conferir'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - nome: motor
+            pacotes: -p solidcraft-dynamics -p solidcraft-doc -p solidcraft-engine
+          - nome: interface
+            pacotes: -p solidcraft-ui-egui
+    env:
+      CARGO_PROFILE_DEV_DEBUG: "false"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Abrir espaco
+        run: sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc
+      - name: Conferir
+        run: cargo clippy ${{ matrix.pacotes }} --lib --tests --locked --keep-going
 
   arquivos:
     name: Arquivos (${{ matrix.nome }})

@@ -4505,6 +4505,7 @@ fn clear_incompatible_study_keys(doc: &mut Document, id: u64, was_kind: JointKin
     let dofs = k.dofs().len();
     for study in &mut doc.assembly.studies {
         study.keys.retain(|key| key.joint != id || key.index < dofs);
+        study.forget_loose(|_| false, |j| j == id);
         for key in study.keys.iter_mut().filter(|key| key.joint == id && was_kind.is_angle(key.index) != k.is_angle(key.index)) {
             key.exprs.clear();
             key.curves.clear();

@@ -128,31 +128,48 @@ pub(super) fn graph(s: &Session, t: &MotionTrace) -> (BTreeSet<u64>, BTreeSet<u6
     if a.contact_enabled {
         return (s.doc.occurrences.iter().map(|o| o.id).collect(), a.joints.iter().map(|j| j.id).collect());
     }
-    // The grounded placements from one look through the design: the loop below asks for each
-    // joint's ends on every pass, and a chain of joints takes a pass per link.
+    // Each joint, link and occurrence is looked at once, from the ones it hangs on: a chain of
+    // joints would take a pass over the whole design per link.
     let grounded: BTreeSet<u64> = s.doc.occurrences.iter().filter(|o| o.grounded).map(|o| o.id).collect();
     let anchor = |id: u64| id == 0 || grounded.contains(&id);
+    let mut joints_at: BTreeMap<u64, Vec<u64>> = BTreeMap::new();
+    let mut ends: BTreeMap<u64, Vec<u64>> = BTreeMap::new();
+    for j in a.joints.iter().take(joints::MAX_JOINTS) {
+        let sides = [j.a.occurrence, j.b.occurrence];
+        ends.entry(j.id).or_default().extend(sides);
+        if !j.suppressed {
+            for o in sides.into_iter().filter(|o| !anchor(*o)) {
+                joints_at.entry(o).or_default().push(j.id);
+            }
+        }
+    }
+    let mut tied: BTreeMap<u64, Vec<u64>> = BTreeMap::new();
+    for l in a.links.iter().take(joints::MAX_JOINTS) {
+        tied.entry(l.a).or_default().push(l.b);
+        tied.entry(l.b).or_default().push(l.a);
+    }
+    let mut parents: BTreeMap<u64, Vec<u64>> = BTreeMap::new();
+    for o in s.doc.occurrences.iter().filter(|o| o.parent != 0) {
+        parents.entry(o.id).or_default().push(o.parent);
+    }
     let mut occurrences: BTreeSet<u64> = t.occurrence.iter().copied().collect();
     let mut ids: BTreeSet<u64> = match &t.motion {
         TraceMotion::Joint { joint, .. } => BTreeSet::from([*joint]),
         TraceMotion::Study { study } => a.studies.iter().find(|m| m.id == *study).into_iter().flat_map(|m| m.keys.iter().map(|k| k.joint)).collect(),
     };
+    let mut placed_in = BTreeSet::new();
+    let mut new_occurrences: Vec<u64> = occurrences.iter().copied().collect();
+    let mut new_ids: Vec<u64> = ids.iter().copied().collect();
     loop {
-        let before = (occurrences.len(), ids.len());
-        for j in a.joints.iter().take(joints::MAX_JOINTS) {
-            if ids.contains(&j.id) || (!j.suppressed && [j.a.occurrence, j.b.occurrence].iter().any(|o| !anchor(*o) && occurrences.contains(o))) {
-                ids.insert(j.id);
-                occurrences.extend([j.a.occurrence, j.b.occurrence]);
+        if let Some(id) = new_ids.pop() {
+            new_ids.extend(tied.get(&id).into_iter().flatten().filter(|j| ids.insert(**j)));
+            new_occurrences.extend(ends.get(&id).into_iter().flatten().filter(|o| occurrences.insert(**o)));
+        } else if let Some(o) = new_occurrences.pop() {
+            new_ids.extend(joints_at.get(&o).into_iter().flatten().filter(|j| ids.insert(**j)));
+            for component in parents.get(&o).into_iter().flatten().filter(|c| placed_in.insert(**c)) {
+                new_occurrences.extend(s.doc.first_path(*component).into_iter().filter(|o| occurrences.insert(*o)));
             }
-        }
-        for l in a.links.iter().take(joints::MAX_JOINTS) {
-            if ids.contains(&l.a) || ids.contains(&l.b) {
-                ids.extend([l.a, l.b]);
-            }
-        }
-        let parents: Vec<_> = s.doc.occurrences.iter().filter(|o| occurrences.contains(&o.id)).flat_map(|o| s.doc.first_path(o.parent)).collect();
-        occurrences.extend(parents);
-        if before == (occurrences.len(), ids.len()) {
+        } else {
             break;
         }
     }

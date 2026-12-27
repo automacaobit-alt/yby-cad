@@ -1255,6 +1255,9 @@ fn clear_history(s: &mut Session, sc: &Scope) {
     let joints: BTreeSet<u64> = a.joints.iter().map(|j| j.id).collect();
     a.links.retain(|l| joints.contains(&l.a) && joints.contains(&l.b));
     a.studies.retain(|study| study.keys.iter().all(|k| joints.contains(&k.joint)));
+    for study in &mut a.studies {
+        study.forget_loose(|o| inner.contains(&o), |j| !joints.contains(&j));
+    }
     for set in &mut a.contact_sets {
         set.occurrences.retain(|o| !inner.contains(o));
     }

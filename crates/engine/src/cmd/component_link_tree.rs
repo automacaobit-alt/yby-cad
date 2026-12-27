@@ -1315,6 +1315,7 @@ fn remove_joints(d: &mut Document, gone: &BTreeSet<u64>) {
     d.assembly.links.retain(|l| !gone.contains(&l.a) && !gone.contains(&l.b));
     for study in &mut d.assembly.studies {
         study.keys.retain(|k| !gone.contains(&k.joint));
+        study.forget_loose(|_| false, |j| gone.contains(&j));
     }
     for group in &mut d.timeline_groups {
         group.joints.retain(|id| !gone.contains(id));

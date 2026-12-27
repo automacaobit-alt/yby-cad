@@ -1042,6 +1042,9 @@ fn finish_decode(
         if study.params.windows(2).any(|w| w[1].step < w[0].step) {
             return Err(DocError::Invalid(format!("damaged design: motion study `{}` has out-of-order parameter keys", study.name)));
         }
+        if let Some(why) = study.loose.damage() {
+            return Err(DocError::Invalid(format!("damaged design: motion study `{}` has {why}", study.name)));
+        }
         for key in &study.keys {
             if key.exprs.len() > key.points.len() {
                 return Err(DocError::Invalid(format!("damaged design: motion study `{}` has more expressions than points", study.name)));
@@ -4250,6 +4253,36 @@ mod tests {
         }]);
         let err_param = read(&bad_param.to_string()).unwrap_err().to_string();
         assert!(err_param.contains("out-of-order parameter keys"), "{err_param}");
+    }
+
+    /// What a study keeps of parts no joint holds opens as saved, and damaged it is refused.
+    #[test]
+    fn a_study_keeps_its_loose_parts_and_refuses_damaged_ones() {
+        let with = |loose: Value| {
+            let mut design: Value = serde_json::from_str(&Document::new("loose").to_json()).unwrap();
+            design["assembly"]["studies"] = serde_json::json!([{"id": 1, "name": "S", "steps": 20, "keys": [], "loose": loose}]);
+            read(&design.to_string())
+        };
+        let frame = |step: f64, x: Value| serde_json::json!({"step": step, "origin": [0, 0, -step], "x": x, "z": [0, 0, 1]});
+        let part = |frames: Value| serde_json::json!({"parts": [{"occurrence": 7, "place": crate::IDENTITY, "frames": frames}]});
+        let good = with(part(serde_json::json!([frame(0.0, serde_json::json!([1, 0, 0])), frame(10.0, serde_json::json!([0, 1, 0]))]))).unwrap();
+        let kept = &good.assembly.studies[0].loose.parts[0];
+        assert_eq!((kept.occurrence, kept.frames.len()), (7, 2));
+        // Halfway down, halfway round.
+        let half = kept.world_at(5.0).unwrap();
+        assert!((half[3][2] + 5.0).abs() < 1e-12 && (half[0][0] - half[0][1]).abs() < 1e-12 && crate::is_placement(&half), "{half:?}");
+        assert_eq!(kept.world_at(99.0), kept.world_at(10.0));
+        assert_eq!(read(&good.to_json()).unwrap(), good);
+        let x = || serde_json::json!([1, 0, 0]);
+        for damaged in [
+            part(serde_json::json!([frame(3.0, x()), frame(3.0, x())])),
+            part(serde_json::json!([{"step": 0, "origin": [1e12, 0, 0], "x": [1, 0, 0], "z": [0, 0, 1]}])),
+            part(serde_json::json!([{"step": 0, "origin": [0, 0, 0], "x": [1, 0, 0], "z": [0, 0, 0]}])),
+            serde_json::json!({"parts": [{"occurrence": 7, "place": [[0; 4]; 4], "frames": []}]}),
+            serde_json::json!({"values": [{"joint": 1, "index": 0, "points": [[0, 1e12]]}]}),
+        ] {
+            assert!(with(damaged.clone()).is_err(), "{damaged}");
+        }
     }
 
     /// Component `metadata` and `links.<id>.inherited_metadata` follow the same rules as top-level

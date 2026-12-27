@@ -679,6 +679,7 @@ pub fn copy_for(placed: &Session, choice: &Choice) -> std::result::Result<ViewCo
                     .map_err(|_| Unmeasured::NotPosed)?;
             }
             let m = crate::cmd::motion::resolve_study(&copy, &m, crate::drawing_scene::CMD).map_err(|_| Unmeasured::NotPosed)?;
+            crate::cmd::motion::place_loose(&mut copy, &m, f64::from(step));
             (values_at(&copy, &m, f64::from(step), crate::drawing_scene::CMD).map_err(|_| Unmeasured::NotPosed)?, keyed(&m))
         }
         None => {

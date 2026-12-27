@@ -77,6 +77,15 @@ pub(super) fn ran_out(e: &crate::EngineError) -> Option<&'static str> {
     .map(|(_, budget)| budget)
 }
 
+/// A body in the world, as a mesh ([`ContactGeometry::solids`]).
+pub(super) struct Solid {
+    pub(super) name: String,
+    /// The occurrence it is placed by, 0 for the design's own body.
+    pub(super) occurrence: u64,
+    pub(super) frame: Mat,
+    pub(super) mesh: Arc<Mesh>,
+}
+
 #[derive(Clone)]
 struct CachedBody {
     name: String,
@@ -705,6 +714,19 @@ impl ContactGeometry {
         }
         out.pairs = pairs.into_iter().collect();
         Ok(out)
+    }
+
+    /// The bodies as closed triangle meshes placed in the world of `s`, and the pairs of them (indices).
+    pub(super) fn solids(&self, s: &Session) -> Result<(Vec<Solid>, Vec<(usize, usize)>)> {
+        let solids = self
+            .bodies
+            .iter()
+            .map(|b| {
+                Ok(Solid { name: b.name.clone(), occurrence: b.path.last().copied().unwrap_or(0), frame: Self::frame(b, s)?, mesh: b.mesh.clone() })
+            })
+            .collect::<Result<_>>()?;
+        let pairs: BTreeSet<(usize, usize)> = self.pairs.iter().map(|(a, b, _, _)| (*a, *b)).collect();
+        Ok((solids, pairs.into_iter().collect()))
     }
 
     pub(super) fn has_pairs(&self) -> bool {
