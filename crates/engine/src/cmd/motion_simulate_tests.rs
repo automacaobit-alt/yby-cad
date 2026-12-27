@@ -1313,7 +1313,7 @@ fn parts_in_each_other_at_the_start_are_said_to_pass_through() {
     assert!(r["warnings"].to_string().contains("Sunk"), "{r}");
 }
 
-/// Thirty loose boxes in stacks: they stay up, and it takes no more than a while.
+/// Thirty loose boxes in stacks, as the window simulates them: they stay up, and it takes no more than a while.
 #[test]
 fn many_loose_parts_stay_stacked() {
     let mut s = Session::default();
@@ -1322,7 +1322,7 @@ fn many_loose_parts_stay_stacked() {
         let (column, level) = (f64::from(i % 10), f64::from(i / 10));
         part(&mut s, &format!("Box{i}"), false, [20.0; 3], [-150.0 + 30.0 * column, 0.0, 20.0 * level + 1.0]);
     }
-    let r = run(&mut s, "motion.simulate", json!({"duration": 0.5, "output_interval": 0.5, "contact": true}));
+    let r = run(&mut s, "motion.simulate", json!({"duration": 0.5, "output_interval": 0.5, "contact": true, "bounce": 0.2, "friction": 0.3}));
     for g in r["samples"].as_array().unwrap().last().unwrap()["groups"].as_array().unwrap() {
         assert!((num(&g["origin"][2]) + 1.0).abs() < 0.05, "{g}");
     }
