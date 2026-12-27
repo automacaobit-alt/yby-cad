@@ -14,24 +14,37 @@
 //! there the same way, so a push does not move it past.
 
 use super::{Kin, PsdFactor, Row, STRIDE, Sym, System, put_quat, put3, quat, stop_band, v3};
-use crate::contact::{Pose, Touch};
+use crate::contact::{Feature, Pose, Touch};
 use crate::math::Quat;
 use crate::model::MAX_MAGNITUDE;
 use crate::system::RANK_TOL;
 use crate::{DynamicsError, Result};
 use solidcraft_geom::Vec3Geom;
 use solidcraft_kernel_api::Vec3;
+use std::collections::BTreeMap;
 
 /// Shapes within this (mm) of each other after the push touch: their speeds are matched.
 const TOUCHING: f64 = 1e-3;
 /// Shapes are pushed until none is further than this (mm) inside another.
 const APART: f64 = 1e-5;
+/// Shapes that turn as they are pushed apart end this share of how far they were in each other from
+/// touching, at most, and count as touching: their speeds would go on growing otherwise, as every
+/// step pushes them the same way again.
+const OVERSHOT: f64 = 0.25;
+/// Shapes this near (mm) are kept from meeting while others are pushed.
+const NEAR: f64 = 0.05;
 /// Rounds of measuring and pushing in one step.
 const MAX_ROUNDS: usize = 12;
 const MAX_SWEEPS: usize = 400;
 
 /// What touched at a step's end: the pair, and how fast its shapes came together (mm/s).
 pub(crate) type Met = Vec<(usize, f64)>;
+
+/// How far each touch was passed into in a step (mm).
+pub(crate) type Depths = BTreeMap<(usize, Feature), f64>;
+
+/// The touches with the bodies somewhere, up to a distance (mm).
+pub(crate) type Find<'a> = &'a dyn Fn(&[Pose], f64) -> Vec<Touch>;
 
 /// The equation of a touch: `phi` is the gap, `J u` how fast it opens.
 fn touch_row(kin: &[Kin], t: &Touch) -> Row {
@@ -51,6 +64,12 @@ fn turned(row: Row) -> Row {
 impl System {
     pub(crate) fn poses(&self, y: &[f64]) -> Vec<Pose> {
         self.kinematics(y).iter().map(|k| Pose { x: k.x, rot: k.rot }).collect()
+    }
+
+    /// The energy the bodies and springs hold (µJ).
+    pub(crate) fn held_energy(&self, y: &[f64]) -> f64 {
+        let e = self.energy(y);
+        e.kinetic + e.gravity + e.spring
     }
 
     pub(crate) fn has_drives(&self) -> bool {
@@ -172,13 +191,18 @@ impl System {
     }
 
     /// Moves the bodies the least that takes the shapes out of each other, on the joints.
-    /// Returns how far (mm) one is still inside another.
-    pub(crate) fn move_apart(&self, t: f64, y: &mut [f64], find: &dyn Fn(&[Pose]) -> Vec<Touch>) -> Result<f64> {
+    /// Returns how far (mm) one is still inside another, and how far each was.
+    pub(crate) fn move_apart(&self, t: f64, y: &mut [f64], find: Find<'_>) -> Result<(f64, Depths)> {
         let mut left = 0.0;
+        let mut depths = Depths::new();
         for round in 0..=MAX_ROUNDS {
             let kin = self.kinematics(y);
-            let touches = find(&self.poses(y));
+            let touches = find(&self.poses(y), NEAR);
             left = touches.iter().map(|t| -t.gap).fold(0.0, f64::max);
+            for t in touches.iter().filter(|t| t.gap < 0.0) {
+                let depth = depths.entry((t.pair, t.feature)).or_insert(0.0);
+                *depth = depth.max(-t.gap);
+            }
             if left <= APART || round == MAX_ROUNDS {
                 break;
             }
@@ -197,14 +221,18 @@ impl System {
                 return Err(DynamicsError::Diverged { time: f64::NAN });
             }
         }
-        Ok(left)
+        Ok((left, depths))
     }
 
-    /// Takes out the speeds with which touching shapes go into each other, books the kinetic
-    /// energy that goes with them as dissipated, and returns what touched.
-    pub(crate) fn stop_at_touches(&self, t: f64, y: &mut [f64], find: &dyn Fn(&[Pose]) -> Vec<Touch>) -> Result<Met> {
+    /// Takes out the speeds with which shapes that touch, or were pushed apart from `depths`, go
+    /// into each other, and returns what touched.
+    pub(crate) fn stop_at_touches(&self, t: f64, y: &mut [f64], depths: &Depths, find: Find<'_>) -> Result<Met> {
         let kin = self.kinematics(y);
-        let touches: Vec<Touch> = find(&self.poses(y)).into_iter().filter(|t| t.gap <= TOUCHING).collect();
+        let within = depths.values().fold(TOUCHING, |m, d| m.max(OVERSHOT * d));
+        let touches: Vec<Touch> = find(&self.poses(y), within)
+            .into_iter()
+            .filter(|t| t.gap <= depths.get(&(t.pair, t.feature)).map_or(TOUCHING, |d| TOUCHING.max(OVERSHOT * d)))
+            .collect();
         if touches.is_empty() {
             return Ok(Met::new());
         }
@@ -223,15 +251,10 @@ impl System {
         // A value at its limit does not go on past it.
         rows.extend(self.limit_rows(&kin, y).into_iter().filter(|r| r.phi <= 1e-6));
         let b: Vec<f64> = rows.iter().map(|r| r.rate(&kin) - r.rate_target).collect();
-        let before = self.energy(y).kinetic;
         for (i, (dv, dw)) in self.push(&kin, &rows, &b, held)?.into_iter().enumerate() {
             let at = i * STRIDE;
             put3(y, at + 7, v3(y, at + 7) + dv);
             put3(y, at + 10, v3(y, at + 10) + dw);
-        }
-        let lost = before - self.energy(y).kinetic;
-        if lost.is_finite() {
-            self.book_dissipated(y, lost.max(0.0));
         }
         Ok(met)
     }

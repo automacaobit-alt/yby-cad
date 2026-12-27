@@ -10,7 +10,7 @@
 use crate::contact::{ContactReport, Contacts, Detector, FirstTouch, Pose};
 use crate::endstop::{Bound, Impact, ImpactOn, MAX_IMPACTS};
 use crate::model::{Integrator, MAX_MAGNITUDE, MAX_STEPS, Model, Settings};
-use crate::system::{StopPush, System};
+use crate::system::{Depths, StopPush, System};
 use crate::{DynamicsError, Result, Sample, Stats, Trajectory};
 use cad_geom::det::DetMath;
 
@@ -47,9 +47,6 @@ const REST_TOL: f64 = 1e-6;
 
 /// Shapes further than this (mm) inside each other after a step's pushes are not apart.
 const INSIDE: f64 = 0.01;
-
-/// Shapes this near (mm) are kept from meeting while others are pushed.
-const NEAR_TOUCH: f64 = 0.05;
 
 /// Halvings of a step in which drives meet something that can't move, to where they do.
 const WAIT_HALVINGS: usize = 6;
@@ -223,47 +220,52 @@ impl Run<'_> {
         if near.is_empty() {
             return Ok(());
         }
-        let find = |poses: &[Pose]| near.touches(poses, NEAR_TOUCH);
+        let find = |poses: &[Pose], within: f64| near.touches(poses, within);
         let free = y.to_vec();
-        let mut left = self.sys.move_apart(t, y, &find)?;
+        let (mut left, mut depths) = self.sys.move_apart(t, y, &find)?;
         if left > INSIDE && self.sys.has_drives() {
             let (before, h) = (self.sys.waited(), (t - t0).max(0.0));
             // The state with the drives standing still for `part` of the step, and what is left.
-            let held = |part: f64| -> Result<(Vec<f64>, f64)> {
+            let held = |part: f64| -> Result<(Vec<f64>, (f64, Depths))> {
                 self.sys.wait(before + h * part, true);
                 let mut state = free.clone();
                 let left = self.sys.move_apart(t, &mut state, &find)?;
                 Ok((state, left))
             };
             let mut waits = held(1.0);
-            if waits.as_ref().is_ok_and(|(_, left)| *left <= INSIDE) {
+            if waits.as_ref().is_ok_and(|(_, (left, _))| *left <= INSIDE) {
                 // As far on as they get in the step.
                 let (mut most, mut least) = (1.0, 0.0);
                 for _ in 0..WAIT_HALVINGS {
                     let part = 0.5 * (most + least);
                     match held(part) {
-                        Ok((state, left)) if left <= INSIDE => {
+                        Ok((state, (left, depths))) if left <= INSIDE => {
                             most = part;
-                            waits = Ok((state, left));
+                            waits = Ok((state, (left, depths)));
                         }
                         _ => least = part,
                     }
                 }
-                if let Ok((state, still_left)) = waits {
+                if let Ok((state, still)) = waits {
                     y.copy_from_slice(&state);
-                    left = still_left;
+                    (left, depths) = still;
                 }
                 pending.waited = Some(before + h * most);
                 self.sys.wait(before + h * most, true);
             } else {
                 self.sys.wait(before, false);
             }
-            let met = self.sys.stop_at_touches(t, y, &find);
+            let met = self.sys.stop_at_touches(t, y, &depths, &find);
             // Taken over when the step is accepted.
             self.sys.wait(before, false);
             pending.met = met?;
         } else {
-            pending.met = self.sys.stop_at_touches(t, y, &find)?;
+            pending.met = self.sys.stop_at_touches(t, y, &depths, &find)?;
+        }
+        // What the bodies had and have no more; pushed back up, they get part of it back.
+        let lost = self.sys.held_energy(&free) - self.sys.held_energy(y);
+        if lost.is_finite() && !pending.met.is_empty() {
+            self.sys.book_dissipated(y, lost.max(0.0));
         }
         pending.unresolved = left > INSIDE;
         Ok(())

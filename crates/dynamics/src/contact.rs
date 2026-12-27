@@ -356,8 +356,8 @@ fn between(n: Vec3, [p, q]: [Vec3; 2]) -> bool {
 }
 
 /// Two parts of a pair's shapes that may meet.
-#[derive(Clone, Copy, Debug)]
-enum Feature {
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub(crate) enum Feature {
     /// A corner and a face of the other shape; `of_a`: the corner is shape a's.
     Corner { of_a: bool, corner: usize, face: usize },
     /// An edge of each.
@@ -381,6 +381,8 @@ struct Measured {
 pub(crate) struct Touch {
     /// Index in [`Contacts::pairs`].
     pub(crate) pair: usize,
+    /// What touches there.
+    pub(crate) feature: Feature,
     pub(crate) a: Option<usize>,
     pub(crate) b: Option<usize>,
     /// From b toward a (world).
@@ -723,7 +725,7 @@ impl Near<'_> {
                     on_now
                 };
                 if met {
-                    found.push(Touch { pair: close.pair.index, a: a.body, b: b.body, normal: now.normal, point: now.point, gap });
+                    found.push(Touch { pair: close.pair.index, feature: *f, a: a.body, b: b.body, normal: now.normal, point: now.point, gap });
                 }
             }
             spread(&mut found);

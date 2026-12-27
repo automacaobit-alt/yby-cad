@@ -43,6 +43,7 @@ use crate::{BodyState, DynamicsError, Energy, JointResult, Result};
 mod contacts;
 mod endstops;
 
+pub(crate) use contacts::Depths;
 pub(crate) use endstops::StopPush;
 use endstops::{STOP_STRIDE, StopConst};
 

@@ -163,14 +163,15 @@ fn arm(len: f64) -> (Body, Joint, ContactShape) {
     (brick(1.0, size, Vec3::new(0.5 * len, 0.0, 0.0)), joint, block(Some(0), Vec3::ZERO, size))
 }
 
-/// A block whose top edge, 40 mm under the hinge's height and 60 mm out, stops the arm's underside.
+/// A block whose top is 40 mm under the hinge's height: its far edge, 80 mm out, stops the arm's
+/// underside before the near one does.
 fn stopper() -> ContactShape {
-    block(None, Vec3::new(80.0, 0.0, -60.0), Vec3::new(40.0, 40.0, 40.0))
+    block(None, Vec3::new(70.0, 0.0, -60.0), Vec3::new(20.0, 40.0, 40.0))
 }
 
-/// The turn at which the arm's underside, 5 mm under its axis, meets the stopper's near edge.
+/// The turn at which the arm's underside, 5 mm under its axis, meets the stopper's far edge.
 fn meets() -> f64 {
-    let (x, z): (f64, f64) = (60.0, 40.0);
+    let (x, z): (f64, f64) = (80.0, 40.0);
     z.det_atan2(x) - (5.0 / (x * x + z * z).sqrt()).det_asin()
 }
 
