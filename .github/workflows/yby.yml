@@ -461,6 +461,11 @@ jobs:
           if [ '${{ inputs.tarefa }}' = android ]; then
             run=$(gh api "repos/$GITHUB_REPOSITORY/actions/artifacts?name=YBY-CAD-navegador&per_page=20" --jq '[.artifacts[] | select(.expired | not)] | sort_by(.created_at) | last | .workflow_run.id')
           fi
+          if [ -z "$run" ] || [ "$run" = null ]; then
+            echo '::warning::nao ha versao de navegador guardada: o aplicativo leva so uma pagina de teste'
+            mkdir web && cp packaging/android/pagina-de-teste.html web/index.html
+            exit 0
+          fi
           echo "versao de navegador da rodada $run"
           gh run download "$run" -R "$GITHUB_REPOSITORY" -n YBY-CAD-navegador -D web
       - name: Fazer o aplicativo

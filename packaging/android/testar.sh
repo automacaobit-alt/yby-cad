@@ -27,6 +27,7 @@ for t in 5 15 30 60 100; do sleep $((t <= 5 ? 5 : t / 2)); photo "abrir-$t"; don
 "$adb" shell settings put system user_rotation 1; sleep 15; photo deitado
 "$adb" shell input tap 1356 610; sleep 5; photo toque
 "$adb" shell input swipe 1200 500 1600 800 600; sleep 5; photo arrastar
+sleep 25; photo fim
 "$adb" shell dumpsys meminfo br.com.ybycad > "$out/memoria.txt" || true
 "$adb" shell dumpsys package com.google.android.webview | grep -m1 versionName | tee "$out/webview.txt" || true
 "$adb" logcat -d > "$out/registro.txt"

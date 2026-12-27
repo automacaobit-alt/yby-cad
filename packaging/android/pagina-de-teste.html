@@ -1,0 +1,38 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no">
+  <title>Teste do aplicativo</title>
+  <style>body { background: #262a31; color: #fff; font: 16px sans-serif; } pre { white-space: pre-wrap; }</style>
+</head>
+<body>
+  <h1>Teste do aplicativo</h1>
+  <pre id="saida"></pre>
+  <script>
+    // Says what the page finds in this Android, and saves a small file as the app would.
+    const say = (what, value) => {
+      document.getElementById("saida").textContent += `${what}: ${value}\n`;
+      console.log(`${what}: ${value}`);
+    };
+    say("ponte", Boolean(window.YbyAndroid));
+    say("pagina segura", isSecureContext);
+    say("service worker", "serviceWorker" in navigator);
+    say("tela", `${innerWidth}x${innerHeight} @${devicePixelRatio}`);
+    const gl = document.createElement("canvas").getContext("webgl2");
+    say("WebGL2", gl ? gl.getParameter(gl.VERSION) : "nao");
+    say("textura maxima", gl ? gl.getParameter(gl.MAX_TEXTURE_SIZE) : "-");
+    say("WebGPU", "gpu" in navigator);
+    navigator.storage.getDirectory().then(() => say("pasta propria", true), (e) => say("pasta propria", e));
+    addEventListener("pointerdown", (e) => say("toque", `${e.pointerType} ${Math.round(e.clientX)},${Math.round(e.clientY)}`), { once: true });
+    setTimeout(() => {
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(new Blob(["YBY"]));
+      a.download = "teste.sc";
+      a.click();
+      URL.revokeObjectURL(a.href);
+      say("salvar", "pedido");
+    }, 150000);
+  </script>
+</body>
+</html>
