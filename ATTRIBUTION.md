@@ -141,6 +141,8 @@ Editable drawing code, native projects and shipped exports are collected under `
 | assets/branding/logo/yby-mark-1024.png | YBY CAD | YBY CAD mark (crates/viewport/src/app_icon.rs) | MIT OR Apache-2.0 |
 | assets/branding/logo/yby-mark-2048.png | YBY CAD | YBY CAD mark (crates/viewport/src/app_icon.rs) | MIT OR Apache-2.0 |
 | assets/branding/logo/yby-mark-512.png | YBY CAD | YBY CAD mark (crates/viewport/src/app_icon.rs) | MIT OR Apache-2.0 |
+| packaging/android/res/drawable-nodpi/icone_frente.png | YBY CAD | YBY CAD mark (crates/viewport/src/app_icon.rs) | MIT OR Apache-2.0 |
+| packaging/android/res/mipmap-xxxhdpi/ic_launcher.png | YBY CAD | YBY CAD mark (crates/viewport/src/app_icon.rs) | MIT OR Apache-2.0 |
 | assets/branding/logo/yby-mark-mono-black.svg | YBY CAD | YBY CAD mark (crates/viewport/src/app_icon.rs) | MIT OR Apache-2.0 |
 | assets/branding/logo/yby-mark-mono-white.svg | YBY CAD | YBY CAD mark (crates/viewport/src/app_icon.rs) | MIT OR Apache-2.0 |
 | assets/branding/logo/yby-mark.svg | YBY CAD | YBY CAD mark (crates/viewport/src/app_icon.rs) | MIT OR Apache-2.0 |
