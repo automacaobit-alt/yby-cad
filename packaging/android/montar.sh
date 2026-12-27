@@ -21,7 +21,7 @@ grep -q 'android.js' "$work/assets/web/index.html"
   --min-sdk-version 28 --target-sdk-version 34 --version-code "$code" --version-name "$version" \
   --java "$work/gen" -o "$work/base.apk" "$work/res.zip"
 find "$here/java" "$work/gen" -name '*.java' > "$work/sources"
-javac -Xlint:all,-options,-deprecation,-this-escape -source 11 -target 11 -classpath "$platform/android.jar" -d "$work/classes" "@$work/sources"
+javac -Xlint:all,-options,-deprecation -source 11 -target 11 -classpath "$platform/android.jar" -d "$work/classes" "@$work/sources"
 find "$work/classes" -name '*.class' > "$work/compiled"
 "$tools/d8" --release --min-api 28 --lib "$platform/android.jar" --output "$work/dex" "@$work/compiled"
 (cd "$work/dex" && zip -q "$work/base.apk" classes.dex)
