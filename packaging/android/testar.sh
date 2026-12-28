@@ -55,7 +55,7 @@ sleep 3; "$adb" shell input keycombination 113 47; sleep 8; photo salvo-de-novo;
 # Closed and opened again, the design is among the recent ones and opens from its folder.
 "$adb" shell am force-stop br.com.ybycad
 "$adb" shell am start -W -n br.com.ybycad/.MainActivity; sleep 60; photo reaberto
-"$adb" shell input tap ${RECENTE:-300 1750}; sleep 10; photo recente
+"$adb" shell input tap ${RECENTE:-600 2376}; sleep 10; photo recente
 "$adb" shell dumpsys meminfo br.com.ybycad > "$out/memoria.txt" || true
 "$adb" shell dumpsys package com.google.android.webview | grep -m1 versionName | tee "$out/webview.txt" || true
 "$adb" logcat -d > "$out/registro.txt"

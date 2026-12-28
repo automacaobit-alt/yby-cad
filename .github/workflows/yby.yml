@@ -374,9 +374,10 @@ jobs:
       - name: Compilar a versao de navegador
         working-directory: apps/solidcraft-web
         env:
-          CARGO_BUILD_JOBS: "3"
+          # Com 3, a maquina ja ficou sem resposta e o GitHub a derrubou.
+          CARGO_BUILD_JOBS: "2"
         run: >-
-          nice -n 19 trunk build --release --public-url ./ --no-default-features
+          nice -n 19 ionice -c 3 trunk build --release --public-url ./ --no-default-features
           --features profile,mesh-convert,cadir,solidcore
       - name: Mostrar os tamanhos
         run: du -sh dist/web && find dist/web -name '*.wasm' -exec ls -l {} + && find dist/web -name '*_bg.wasm' -exec sh -c 'gzip -c "$1" | wc -c' _ {} \;
