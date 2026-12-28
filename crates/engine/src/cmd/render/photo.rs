@@ -492,7 +492,7 @@ mod tests {
         assert_eq!(s.doc.render.setups.get(PHOTO), Some(&setup));
         assert!(s.revision >= revision);
         s.execute("edit.undo", &json!({})).unwrap();
-        assert!(s.doc.render.setups.get(PHOTO).is_none());
+        assert!(!s.doc.render.setups.contains_key(PHOTO));
     }
 
     #[test]
