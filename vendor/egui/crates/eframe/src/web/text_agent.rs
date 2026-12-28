@@ -240,7 +240,23 @@ impl InputState {
         }
         self.ime_output = ime;
 
-        let Some(ime) = ime else { return Ok(()) };
+        let Some(ime) = ime else {
+            return self.input.remove_attribute("data-field");
+        };
+
+        // Where the text being edited is (x, y, width, height, in CSS pixels from the canvas'
+        // corner), so that the page can tell whether a tap was on it.
+        let field = ime.rect * zoom_factor;
+        self.input.set_attribute(
+            "data-field",
+            &format!(
+                "{} {} {} {}",
+                field.left(),
+                field.top(),
+                field.width(),
+                field.height()
+            ),
+        )?;
 
         // NOTE: we don't set the input's `type` to `password` based on
         // `ime.purpose`, because that would confuse some password managers.

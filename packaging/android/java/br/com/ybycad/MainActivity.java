@@ -4,12 +4,17 @@ import android.app.Activity;
 import android.content.ActivityNotFoundException;
 import android.content.ClipData;
 import android.content.Intent;
+import android.database.Cursor;
 import android.net.Uri;
+import android.os.Build;
 import android.os.Bundle;
+import android.provider.OpenableColumns;
 import android.util.Base64;
 import android.util.Log;
 import android.view.View;
+import android.view.WindowInsets;
 import android.view.WindowManager;
+import android.view.inputmethod.InputMethodManager;
 import android.webkit.ConsoleMessage;
 import android.webkit.JavascriptInterface;
 import android.webkit.RenderProcessGoneDetail;
@@ -20,6 +25,7 @@ import android.webkit.WebResourceResponse;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
+import android.widget.FrameLayout;
 import android.widget.Toast;
 import java.io.ByteArrayInputStream;
 import java.io.File;
@@ -29,6 +35,7 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
 import java.util.Collections;
+import org.json.JSONObject;
 
 /**
  * The browser version of YBY CAD in an app of its own: its files are in the APK (assets/web) and
@@ -40,6 +47,9 @@ public final class MainActivity extends Activity {
     private static final String HOST = "appassets.androidplatform.net";
     private static final int OPEN = 1;
     private static final int SAVE = 2;
+    private static final int PICK = 3;
+    /** Where the page reads a design file the person chose: `?uri=` names it. */
+    private static final String CHOSEN_FILE = "/.arquivo";
 
     private WebView web;
     private ValueCallback<Uri[]> chosen;
@@ -47,6 +57,8 @@ public final class MainActivity extends Activity {
     private File waiting;
     private OutputStream writing;
     private String savedName = "";
+    /** The page's question a design file is being chosen for; 0: none. */
+    private int picking;
 
     @Override
     protected void onCreate(Bundle state) {
@@ -71,7 +83,17 @@ public final class MainActivity extends Activity {
         web.addJavascriptInterface(new Bridge(), "YbyAndroid");
         web.setWebViewClient(new Files());
         web.setWebChromeClient(new Windows());
-        setContentView(web);
+        FrameLayout room = new FrameLayout(this);
+        room.addView(web);
+        if (Build.VERSION.SDK_INT >= 30) {
+            // A full-screen window isn't made smaller for the keyboard: keep the page above it.
+            room.setOnApplyWindowInsetsListener((view, insets) -> {
+                view.setPadding(0, 0, 0, insets.getInsets(WindowInsets.Type.ime()).bottom);
+                return insets;
+            });
+        }
+        setContentView(room);
+        web.requestFocus();
         web.loadUrl("https://" + HOST + "/index.html");
     }
 
@@ -85,14 +107,35 @@ public final class MainActivity extends Activity {
             }
             String path = url.getPath();
             path = path == null || path.equals("/") ? "/index.html" : path;
+            if (path.equals(CHOSEN_FILE)) {
+                return chosenFile(url.getQueryParameter("uri"));
+            }
             try {
                 InputStream in = getAssets().open("web" + path);
                 return new WebResourceResponse(kind(path), null, in);
             } catch (IOException e) {
                 Log.w(TAG, "missing " + path);
-                return new WebResourceResponse(
-                        "text/plain", "utf-8", 404, "Not Found", Collections.<String, String>emptyMap(), new ByteArrayInputStream(new byte[0]));
+                return nothing();
             }
+        }
+
+        private WebResourceResponse nothing() {
+            return new WebResourceResponse(
+                    "text/plain", "utf-8", 404, "Not Found", Collections.<String, String>emptyMap(), new ByteArrayInputStream(new byte[0]));
+        }
+
+        private WebResourceResponse chosenFile(String uri) {
+            try {
+                InputStream in = getContentResolver().openInputStream(document(uri));
+                if (in != null) {
+                    return new WebResourceResponse(
+                            "application/octet-stream", null, 200, "OK", Collections.singletonMap("Cache-Control", "no-store"), in);
+                }
+            } catch (IOException | RuntimeException e) {
+                // A provider may answer with any unchecked exception.
+                Log.w(TAG, "open", e);
+            }
+            return nothing();
         }
 
         @Override
@@ -173,7 +216,7 @@ public final class MainActivity extends Activity {
         public synchronized boolean begin(String name) {
             try {
                 close();
-                savedName = name.replaceAll("[\\\\/:*?\"<>|\\p{Cntrl}]", "_");
+                savedName = clean(name);
                 writing = new FileOutputStream(waiting);
                 return true;
             } catch (IOException e) {
@@ -214,6 +257,65 @@ public final class MainActivity extends Activity {
             return false;
         }
 
+        /** Ask where to save a design (`name`), or which one to open (null): `YbyDone(id, …)` answers. */
+        @JavascriptInterface
+        public void pick(int id, String name) {
+            Intent ask = new Intent(name == null ? Intent.ACTION_OPEN_DOCUMENT : Intent.ACTION_CREATE_DOCUMENT);
+            ask.addCategory(Intent.CATEGORY_OPENABLE);
+            ask.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_WRITE_URI_PERMISSION | Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION);
+            if (name == null) {
+                ask.setType("*/*");
+            } else {
+                ask.setType("application/octet-stream").putExtra(Intent.EXTRA_TITLE, clean(name));
+            }
+            runOnUiThread(() -> {
+                if (picking != 0) {
+                    done(picking, null, null, null);
+                }
+                picking = id;
+                if (!start(ask, PICK)) {
+                    picking = 0;
+                    done(id, null, null, null);
+                }
+            });
+        }
+
+        /** Put what `begin` and `piece` gathered in the file `uri`: `YbyDone(id, …)` answers. */
+        @JavascriptInterface
+        public synchronized void store(int id, String uri) {
+            File own = new File(getCacheDir(), "guardar-" + id + ".tmp");
+            try {
+                close();
+                if (!waiting.renameTo(own)) {
+                    throw new IOException("sem espaço no aparelho");
+                }
+            } catch (IOException e) {
+                done(id, null, null, String.valueOf(e.getMessage()));
+                return;
+            }
+            // Not here: the page waits for this call, and a folder may be on the internet.
+            new Thread(() -> {
+                try {
+                    put(own, document(uri));
+                    done(id, uri, "", null);
+                } catch (IOException | RuntimeException e) {
+                    Log.e(TAG, "store", e);
+                    done(id, null, null, String.valueOf(e.getMessage()));
+                }
+                forget(own);
+            }).start();
+        }
+
+        /** Show the keyboard for the text being written in the page. */
+        @JavascriptInterface
+        public void keyboard() {
+            runOnUiThread(() -> {
+                web.requestFocus();
+                // The page tells the keyboard about its text a moment after this.
+                web.postDelayed(() -> getSystemService(InputMethodManager.class).showSoftInput(web, 0), 100);
+            });
+        }
+
         @JavascriptInterface
         public void browse(String url) {
             MainActivity.this.browse(Uri.parse(url));
@@ -237,7 +339,61 @@ public final class MainActivity extends Activity {
         } else if (asked == SAVE) {
             Uri to = result == RESULT_OK && data != null ? data.getData() : null;
             new Thread(() -> copy(to)).start();
+        } else if (asked == PICK && picking != 0) {
+            int id = picking;
+            picking = 0;
+            Uri file = result == RESULT_OK && data != null ? data.getData() : null;
+            if (file == null) {
+                done(id, null, null, null);
+            } else {
+                new Thread(() -> picked(id, file)).start();
+            }
         }
+    }
+
+    /** Keep the right to the file for the next times the app opens, and tell the page its name. */
+    private void picked(int id, Uri file) {
+        int both = Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_WRITE_URI_PERMISSION;
+        for (int right : new int[] {both, Intent.FLAG_GRANT_READ_URI_PERMISSION}) {
+            try {
+                getContentResolver().takePersistableUriPermission(file, right);
+                break;
+            } catch (SecurityException e) {
+                Log.w(TAG, "the right to the file isn't kept: " + right);
+            }
+        }
+        String name = null;
+        try (Cursor c = getContentResolver().query(file, new String[] {OpenableColumns.DISPLAY_NAME}, null, null, null)) {
+            if (c != null && c.moveToFirst()) {
+                name = c.getString(0);
+            }
+        } catch (RuntimeException e) {
+            Log.w(TAG, "name", e);
+        }
+        done(id, file.toString(), name == null ? file.getLastPathSegment() : name, null);
+    }
+
+    /** Answer the page. No file and no error: the person gave up. */
+    private void done(int id, String uri, String name, String error) {
+        String said = "YbyDone(" + id + "," + quote(uri) + "," + quote(name) + "," + quote(error) + ")";
+        runOnUiThread(() -> web.evaluateJavascript(said, null));
+    }
+
+    private static String quote(String text) {
+        return text == null ? "null" : JSONObject.quote(text);
+    }
+
+    private static String clean(String name) {
+        return name.replaceAll("[\\\\/:*?\"<>|\\p{Cntrl}]", "_");
+    }
+
+    /** Only files a window of Android's gave: never the app's own. */
+    private static Uri document(String uri) throws IOException {
+        Uri file = uri == null ? Uri.EMPTY : Uri.parse(uri);
+        if (!"content".equals(file.getScheme())) {
+            throw new IOException("not a chosen file");
+        }
+        return file;
     }
 
     private static Uri[] picked(Intent data) {
@@ -257,22 +413,32 @@ public final class MainActivity extends Activity {
 
     private void copy(Uri to) {
         if (to != null) {
-            // "wt" empties a file that was there: a shorter one must not keep its old end.
-            try (InputStream in = new FileInputStream(waiting); OutputStream out = getContentResolver().openOutputStream(to, "wt")) {
-                if (out == null) {
-                    throw new IOException("sem acesso ao arquivo");
-                }
-                byte[] some = new byte[1 << 16];
-                for (int n = in.read(some); n >= 0; n = in.read(some)) {
-                    out.write(some, 0, n);
-                }
+            try {
+                put(waiting, to);
                 tell("Arquivo salvo: " + savedName);
             } catch (IOException | SecurityException e) {
                 Log.e(TAG, "save", e);
                 tell("O arquivo não foi salvo: " + e.getMessage());
             }
         }
-        if (!waiting.delete()) {
+        forget(waiting);
+    }
+
+    private void put(File from, Uri to) throws IOException {
+        // "wt" empties a file that was there: a shorter one must not keep its old end.
+        try (InputStream in = new FileInputStream(from); OutputStream out = getContentResolver().openOutputStream(to, "wt")) {
+            if (out == null) {
+                throw new IOException("sem acesso ao arquivo");
+            }
+            byte[] some = new byte[1 << 16];
+            for (int n = in.read(some); n >= 0; n = in.read(some)) {
+                out.write(some, 0, n);
+            }
+        }
+    }
+
+    private static void forget(File copy) {
+        if (!copy.delete()) {
             Log.w(TAG, "the saved copy stays in the cache");
         }
     }

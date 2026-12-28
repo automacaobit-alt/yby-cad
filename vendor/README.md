@@ -93,6 +93,9 @@ SolidCraft changes to egui and eframe:
   see the writer queue. Tests:
   `a_nested_read_does_not_wait_on_a_waiting_writer` (egui) and
   `the_window_never_locks_its_context_inside_its_own_lock_while_a_check_runs` (`crates/ui-egui`).
+- `crates/eframe/src/web/text_agent.rs`: the hidden text input says where the edited text is
+  (`data-field`), so the Android app shows the keyboard for a tap on it
+  (`packaging/android/android.js`).
 - `crates/egui/src/data/input/raw_input.rs`, `crates/egui/src/input_state/mod.rs`,
   `crates/eframe/src/epi.rs`, `crates/eframe/src/native/{winit,wgpu,glow}_integration.rs`:
   backport of emilk/egui#8768 (open upstream, against egui's `main`). `RawInput::repaint_on_pointer_move`

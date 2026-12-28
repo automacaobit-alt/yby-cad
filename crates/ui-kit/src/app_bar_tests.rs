@@ -3149,6 +3149,23 @@ fn undo_stays_on_a_bar_with_room_for_one_of_undo_and_redo() {
     assert!(one > 0, "some width has room for only one of them");
 }
 
+/// On a phone held upright Save and Undo stay when Home, Settings and Help go to the More menu.
+#[test]
+fn save_and_undo_stay_on_a_phones_bar_before_home_settings_and_help() {
+    use crate::app_bar_layout::application::spec_with_items;
+    let defaults = crate::app_bar_items::Layout::default_for([]);
+    let mut phone = 0;
+    for width in 200..=600 {
+        let spec = spec_with_items((width as f32, 0.0, 0.0), measured_bar(), &defaults, &["save", "undo", "redo"], &[], &["donate", "discord"]);
+        let placed = layout(&spec);
+        let shown = |id: &str| placed.placements[index_of(&spec, id)].is_some();
+        let kept = shown("action:0") && shown("action:1");
+        assert!(kept || !["home", "settings", "help"].into_iter().any(shown), "{width}: Save or Undo went first");
+        phone += usize::from(kept && !shown("home") && !shown("help"));
+    }
+    assert!(phone > 0, "some width has room for Save and Undo only");
+}
+
 #[test]
 fn app_bar_more_menu_returns_the_original_action_and_closes() {
     let rig = BarRig::new(250.0);
