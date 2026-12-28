@@ -155,7 +155,7 @@ jobs:
       matrix:
         include:
           - nome: motor
-            pacotes: -p solidcraft-dynamics -p solidcraft-doc -p solidcraft-engine -p solidcraft-feature-fabrication
+            pacotes: -p solidcraft-dynamics -p solidcraft-doc -p solidcraft-engine -p solidcraft-feature-fabrication --features solidcraft-engine/bundled-render-library
           - nome: interface
             pacotes: -p solidcraft-ui-egui
     env:

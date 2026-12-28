@@ -454,7 +454,10 @@ pub(super) fn prepare(s: &mut Session, params: &Value) -> Result<Value> {
 }
 
 #[cfg(all(test, feature = "bundled-render-library"))]
+#[allow(clippy::unwrap_used)]
 mod tests {
+    use cad_values::Vec3;
+
     use super::*;
 
     fn cupboard() -> Session {
