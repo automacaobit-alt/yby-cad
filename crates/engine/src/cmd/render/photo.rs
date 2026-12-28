@@ -8,6 +8,7 @@ use cad_geom::det::DetMath;
 use serde_json::{Value, json};
 use solidcraft_doc::render_settings::RenderSetup;
 use solidcraft_doc::render_surface::{MAX_SURFACE_BINDINGS, SavedSurface, SurfaceBindings};
+use solidcraft_geom::prelude::*;
 use solidcraft_render::{ProductMesh, ProductScene, job::textures::PlanarFrame};
 use solidcraft_viewport::{Camera, UpAxis};
 
@@ -63,7 +64,7 @@ fn place(scene: PhotoScene) -> Place {
         PhotoScene::Studio => Place { light: "HDR-001", exposure_ev: -0.8, ground: [0.5; 3], background: [240, 240, 240] },
         PhotoScene::Workshop => Place { light: "HDR-010", exposure_ev: -1.3, ground: [0.30, 0.25, 0.20], background: [214, 202, 188] },
         PhotoScene::Daylight => Place { light: "HDR-015", exposure_ev: -1.0, ground: [0.30, 0.32, 0.34], background: [214, 224, 234] },
-        PhotoScene::Dark => Place { light: "HDR-003", exposure_ev: -0.9, ground: [0.025, 0.03, 0.04], background: [22, 24, 28] },
+        PhotoScene::Dark => Place { light: "HDR-003", exposure_ev: -1.1, ground: [0.025, 0.03, 0.04], background: [22, 24, 28] },
     }
 }
 
@@ -203,7 +204,7 @@ pub(super) fn prepare(s: &mut Session, params: &Value) -> Result<Value> {
         "job": {"method": "cpu_raytrace", "options": {
             "budget": "studio", "path": {"max_depth": 4}, "progressive": {"samples_per_pixel": rays, "seed": 81}, "denoise": true,
             "output": {"tone_map": "aces_fitted"}, "lights": [], "punctual_lights": [], "area_lights": [],
-            "hdr": {"resource": light.id(), "intensity": 1.0, "rotation_rad": super::library::hdr_rotation(0.35, COMMAND)?, "samples": 4},
+            "hdr": {"resource": light.id(), "intensity": 1.0, "rotation_rad": super::library::hdr_rotation(0.35, COMMAND)?, "samples": 16},
         }},
     }))?;
     setup.camera = camera;
@@ -285,6 +286,7 @@ mod tests {
         for scene in ["studio", "workshop", "daylight", "dark"] {
             for quality in ["draft", "good", "best"] {
                 s.execute(COMMAND, &json!({"finish": "white_paint", "scene": scene, "quality": quality})).unwrap();
+                s.execute("render.preflight", &json!({"setup": PHOTO})).unwrap_or_else(|e| panic!("{scene}, {quality}: {e}"));
             }
         }
         assert_eq!(s.doc.render.setups.len(), 1, "one setup, written again");
