@@ -12,3 +12,4 @@
 | assets/samples/exports/15.png | YBY CAD | original Wall Cabinet from `crates/engine/src/sample_models/armario_aereo.json`, exported by the SolidCraft thumbnail renderer | MIT OR Apache-2.0 |
 | assets/samples/exports/16.png | YBY CAD | original Drawer Unit from `crates/engine/src/sample_models/gaveteiro.json`, exported by the SolidCraft thumbnail renderer | MIT OR Apache-2.0 |
 | assets/samples/exports/17.png | YBY CAD | original Wardrobe from `crates/engine/src/sample_models/guarda_roupa.json`, exported by the SolidCraft thumbnail renderer | MIT OR Apache-2.0 |
+| assets/samples/exports/18.png | YBY CAD | original Touch Cabinet from `crates/engine/src/sample_models/armario_de_toque.json`, exported by the SolidCraft thumbnail renderer | MIT OR Apache-2.0 |

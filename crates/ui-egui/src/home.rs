@@ -37,7 +37,7 @@ fn placed_bodies(s: &Session) -> usize {
     let root = if placements.iter().any(|(c, _, _)| *c == 0) { 0 } else { per_component.get(&0).copied().unwrap_or(0) };
     root + placements.iter().map(|(c, _, _)| per_component.get(c).copied().unwrap_or(0)).sum::<usize>()
 }
-const SAMPLE_PICTURES: [&[u8]; 18] = [
+const SAMPLE_PICTURES: [&[u8]; 19] = [
     include_bytes!(concat!(env!("OUT_DIR"), "/package-inputs/assets/samples/exports/0.png")),
     include_bytes!(concat!(env!("OUT_DIR"), "/package-inputs/assets/samples/exports/1.png")),
     include_bytes!(concat!(env!("OUT_DIR"), "/package-inputs/assets/samples/exports/2.png")),
@@ -56,6 +56,7 @@ const SAMPLE_PICTURES: [&[u8]; 18] = [
     include_bytes!(concat!(env!("OUT_DIR"), "/package-inputs/assets/samples/exports/15.png")),
     include_bytes!(concat!(env!("OUT_DIR"), "/package-inputs/assets/samples/exports/16.png")),
     include_bytes!(concat!(env!("OUT_DIR"), "/package-inputs/assets/samples/exports/17.png")),
+    include_bytes!(concat!(env!("OUT_DIR"), "/package-inputs/assets/samples/exports/18.png")),
 ];
 
 /// What a background job makes: a key ("sample:N" or a path), the picture, and for samples the

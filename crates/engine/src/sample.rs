@@ -114,6 +114,12 @@ pub fn samples() -> Vec<Sample> {
             script: model!("guarda_roupa.json"),
             guided: true,
         },
+        Sample {
+            name: "Touch Cabinet",
+            about: "No handles: press a door and it opens, press it and it stays shut. The doors move on screen",
+            script: model!("armario_de_toque.json"),
+            guided: true,
+        },
     ]
 }
 

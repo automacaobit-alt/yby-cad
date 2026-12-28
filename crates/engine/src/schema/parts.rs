@@ -35,7 +35,9 @@ pub struct PartsInsertParams {
     /// hex_nut_inch, washer_sae, washer_uss or washer_narrow (ISO 7092 / DIN 433; also taken as
     /// iso_7092, din_433 or narrow_washer), wood_screw or tee_nut; or furniture hardware:
     /// cup_hinge_full, cup_hinge_half, cup_hinge_inset, drawer_slide, bar_handle, knob, shelf_pin,
-    /// cam_fitting, furniture_foot, castor or wooden_dowel.
+    /// cam_fitting, furniture_foot, castor or wooden_dowel; to open with a touch: push_latch,
+    /// cup_hinge_free_full, cup_hinge_free_half, cup_hinge_free_inset (no spring) or
+    /// drawer_slide_push.
     #[serde(deserialize_with = "family")]
     pub family: String,
     /// The size, as `parts.library` lists it: `M6`, `608` or `683ZZ` for a bearing, `1/2-13 UNC` for an

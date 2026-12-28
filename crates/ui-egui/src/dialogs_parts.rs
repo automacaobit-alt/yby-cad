@@ -491,6 +491,7 @@ fn dimension_label(key: &str) -> Option<&'static str> {
         "head_diameter" => "parts.dimension.head_diameter",
         "head_height" => "parts.dimension.head_height",
         "height" => "parts.dimension.height",
+        "drill_depth" => "parts.dimension.drill_depth",
         "hole_spacing" => "parts.dimension.hole_spacing",
         "id_chamfer" => "parts.dimension.id_chamfer",
         "inner" => "parts.dimension.inner",

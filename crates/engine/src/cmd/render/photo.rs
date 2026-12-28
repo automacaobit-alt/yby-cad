@@ -11,6 +11,7 @@ use solidcraft_doc::render_surface::{
     EmbeddedSurfaceKind, EmbeddedSurfaceSource, MAX_SURFACE_BINDINGS, SavedSurface, SurfaceBindings, SurfaceSource,
 };
 use solidcraft_doc::render_texture_resources::{TextureProvenance, TextureResource, TextureResources};
+use solidcraft_geom::Aabb3;
 use solidcraft_geom::prelude::*;
 use solidcraft_render::{ProductMesh, ProductScene, job::textures::PlanarFrame, stage::StagePanel};
 use solidcraft_viewport::pattern::{self, Pattern};

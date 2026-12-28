@@ -309,6 +309,28 @@ mod tests {
         }
     }
 
+    /// The doors of the cabinet without handles stand off it as far as a touch presses them in, and
+    /// open without running into anything, also once its measures changed.
+    #[test]
+    fn the_touch_cabinet_s_doors_open_clear_of_it() {
+        let model = crate::sample::samples().into_iter().find(|s| s.name == "Touch Cabinet").unwrap();
+        let mut s = Session::default();
+        s.run_script(&(model.script)()).unwrap();
+        for (name, expression) in [("largura", "1000 mm"), ("espessura", "18 mm"), ("curso", "4 mm")] {
+            s.execute("parameters.change", &json!({"name": name, "expression": expression})).unwrap();
+        }
+        let list = s.execute("assembly.cut_list", &json!({})).unwrap();
+        assert_eq!(list["parts"].as_array().unwrap().len(), 9, "{list}");
+        assert_eq!(list["hardware"], json!([{"name": "Dobradiça sem mola 35 mm", "count": 4}, {"name": "Fecho de toque", "count": 2}]));
+        for angle in [0, 45, 100] {
+            for joint in ["Abrir porta esquerda", "Abrir porta direita"] {
+                s.execute("joint.drive", &json!({"joint": joint, "value": angle})).unwrap();
+            }
+            let hits = s.execute("inspect.interference", &json!({})).unwrap();
+            assert_eq!(hits["count"], 0, "at {angle} degrees: {hits}");
+        }
+    }
+
     #[test]
     fn the_design_keeps_the_settings_and_a_call_comes_before_them() {
         let mut s = cupboard();

@@ -8,7 +8,9 @@
 //!   hinge edge towards −x and the cupboard towards +z;
 //! - a slide's back lies on the cupboard's side, half its height at the origin, running along +x;
 //! - a handle's bar runs along x, its two screws as far on either side of the origin;
-//! - a foot stands down −z from the board it carries; a cam and a pin go into the board, down −z.
+//! - a foot stands down −z from the board it carries; a cam and a pin go into the board, down −z;
+//! - a push latch goes into the board's front edge, down −z, and its tip stands out as far as the
+//!   closed door is kept from the cupboard, which is how far a touch presses the door in.
 
 use serde_json::{Value, json};
 
@@ -16,11 +18,16 @@ use super::{Foot, Shape, cyl, first_length, need_size, revolve, run};
 use crate::{Result, Session};
 
 /// The families: (id, name, standard), as `parts.library` lists them.
-pub(super) const FAMILIES: [(&str, &str, &str); 11] = [
+pub(super) const FAMILIES: [(&str, &str, &str); 16] = [
     ("cup_hinge_full", "Cup hinge, door over the side", ""),
     ("cup_hinge_half", "Cup hinge, two doors on one side", ""),
     ("cup_hinge_inset", "Cup hinge, door between the sides", ""),
     ("drawer_slide", "Drawer slide", ""),
+    ("push_latch", "Push latch", ""),
+    ("cup_hinge_free_full", "Cup hinge without spring, door over the side", ""),
+    ("cup_hinge_free_half", "Cup hinge without spring, two doors on one side", ""),
+    ("cup_hinge_free_inset", "Cup hinge without spring, door between the sides", ""),
+    ("drawer_slide_push", "Push-to-open drawer slide", ""),
     ("bar_handle", "Bar handle", ""),
     ("knob", "Round knob", ""),
     ("shelf_pin", "Shelf pin", ""),
@@ -38,9 +45,9 @@ const CUP: (f64, f64) = (35.0, 11.5);
 /// a door between the sides.
 fn overlay(family: &str) -> Option<f64> {
     match family {
-        "cup_hinge_full" => Some(16.0),
-        "cup_hinge_half" => Some(7.0),
-        "cup_hinge_inset" => Some(-2.0),
+        "cup_hinge_full" | "cup_hinge_free_full" => Some(16.0),
+        "cup_hinge_half" | "cup_hinge_free_half" => Some(7.0),
+        "cup_hinge_inset" | "cup_hinge_free_inset" => Some(-2.0),
         _ => None,
     }
 }
@@ -48,6 +55,9 @@ fn overlay(family: &str) -> Option<f64> {
 const SLIDE_LENGTHS: [f64; 8] = [250.0, 300.0, 350.0, 400.0, 450.0, 500.0, 550.0, 600.0];
 /// A slide's height and how far it stands off the side, in mm.
 const SLIDE: (f64, f64) = (45.0, 12.7);
+
+/// A push latch: its barrel, how deep it goes in, its tip and how far that stands out, in mm.
+const LATCH: (f64, f64, f64, f64) = (10.0, 50.0, 6.0, 3.0);
 
 /// The distances between a handle's screws, in mm: whole numbers of 32.
 const HANDLES: [f64; 7] = [96.0, 128.0, 160.0, 192.0, 224.0, 256.0, 320.0];
@@ -76,6 +86,7 @@ pub(super) enum Hardware {
         d: f64,
     },
     ShelfPin,
+    Latch,
     Cam,
     Stand {
         h: f64,
@@ -93,8 +104,9 @@ pub fn is_furniture(family: &str) -> bool {
 /// The sizes a family comes in, each its number in mm.
 fn sizes(family: &str) -> &'static [f64] {
     match family {
-        "cup_hinge_full" | "cup_hinge_half" | "cup_hinge_inset" => &[CUP.0],
-        "drawer_slide" => &[SLIDE.0],
+        _ if overlay(family).is_some() => &[CUP.0],
+        "drawer_slide" | "drawer_slide_push" => &[SLIDE.0],
+        "push_latch" => &[LATCH.0],
         "bar_handle" => &HANDLES,
         "knob" => &KNOBS,
         "shelf_pin" => &[5.0],
@@ -119,7 +131,7 @@ pub(super) fn canonical_size(family: &str, size: &str) -> Option<String> {
 
 pub(super) fn lengths(family: &str) -> Option<&'static [f64]> {
     match family {
-        "drawer_slide" => Some(&SLIDE_LENGTHS),
+        "drawer_slide" | "drawer_slide_push" => Some(&SLIDE_LENGTHS),
         "wooden_dowel" => Some(&DOWEL_LENGTHS),
         _ => None,
     }
@@ -129,7 +141,7 @@ pub(super) fn lengths(family: &str) -> Option<&'static [f64]> {
 pub(super) fn material(family: &str) -> &'static str {
     match family {
         "bar_handle" | "knob" => "Stainless Steel",
-        "furniture_foot" => "ABS Plastic",
+        "furniture_foot" | "push_latch" => "ABS Plastic",
         "wooden_dowel" => "Oak",
         _ => "Steel",
     }
@@ -142,6 +154,11 @@ pub(super) fn label(family: &str) -> Option<&'static str> {
         "cup_hinge_half" => "Cup Hinge Half Overlay",
         "cup_hinge_inset" => "Cup Hinge Inset",
         "drawer_slide" => "Drawer Slide",
+        "push_latch" => "Push Latch",
+        "cup_hinge_free_full" => "Free Cup Hinge",
+        "cup_hinge_free_half" => "Free Cup Hinge Half Overlay",
+        "cup_hinge_free_inset" => "Free Cup Hinge Inset",
+        "drawer_slide_push" => "Push Drawer Slide",
         "bar_handle" => "Bar Handle",
         "knob" => "Knob",
         "shelf_pin" => "Shelf Pin",
@@ -157,7 +174,8 @@ pub(super) fn label(family: &str) -> Option<&'static str> {
 pub(super) fn rows(family: &str) -> Vec<Value> {
     let row = |size: f64| {
         let mut row = match family {
-            "drawer_slide" => json!({"height": SLIDE.0, "thickness": SLIDE.1}),
+            "push_latch" => json!({"d": size, "drill_depth": LATCH.1, "projection": LATCH.3}),
+            "drawer_slide" | "drawer_slide_push" => json!({"height": SLIDE.0, "thickness": SLIDE.1}),
             "bar_handle" => json!({"hole_spacing": size, "outer": HANDLE.0, "projection": HANDLE.1}),
             "knob" => json!({"outer": size, "projection": knob_height(size)}),
             "shelf_pin" => json!({"d": size}),
@@ -191,7 +209,8 @@ pub(super) fn shape(family: &str, size: &str, length: Option<f64>) -> Option<std
     }
     let Some(size) = listed(family, size) else { return Some(Err(need_size(label(family).unwrap_or(family), size))) };
     let hardware = match family {
-        "drawer_slide" => Hardware::Slide { len: length.unwrap_or(450.0) },
+        "push_latch" => Hardware::Latch,
+        "drawer_slide" | "drawer_slide_push" => Hardware::Slide { len: length.unwrap_or(450.0) },
         "bar_handle" => Hardware::Handle { spacing: size },
         "knob" => Hardware::Knob { d: size },
         "shelf_pin" => Hardware::ShelfPin,
@@ -264,6 +283,10 @@ pub(super) fn build(s: &mut Session, hardware: Hardware, body_name: Option<&str>
             let outline = [(0.0, -8.0), (2.5, -8.0), (2.5, 0.0), (4.5, 0.0), (4.5, 1.5), (3.0, 1.5), (3.0, 9.0), (0.0, 9.0)];
             revolve(s, &outline, "new", body_name)
         }
+        Hardware::Latch => {
+            let (barrel, deep, tip, out) = (LATCH.0 / 2.0, LATCH.1, LATCH.2 / 2.0, LATCH.3);
+            revolve(s, &[(0.0, -deep), (barrel, -deep), (barrel, 0.0), (tip, 0.0), (tip, out), (0.0, out)], "new", body_name)
+        }
         Hardware::Cam => {
             revolve(s, &[(0.0, -CAM), (7.5, -CAM), (7.5, 0.0), (0.0, 0.0)], "new", body_name)?;
             // The slot a screwdriver turns it by.
@@ -313,7 +336,10 @@ mod tests {
                 let sides = [b.max.x - b.min.x, b.max.y - b.min.y, b.max.z - b.min.z];
                 let near = |a: f64, b: f64| (a - b).abs() < 0.1;
                 match family {
-                    "drawer_slide" => assert!(near(sides[0], 450.0) && near(sides[1], 45.0) && near(sides[2], 12.7), "{sides:?}"),
+                    "push_latch" => assert!(near(sides[0], 10.0) && near(b.min.z, -50.0) && near(b.max.z, 3.0), "{sides:?}"),
+                    "drawer_slide" | "drawer_slide_push" => {
+                        assert!(near(sides[0], 450.0) && near(sides[1], 45.0) && near(sides[2], 12.7), "{sides:?}")
+                    }
                     "bar_handle" => assert!(near(sides[0], row["hole_spacing"].as_f64().unwrap() + 40.0) && near(b.min.z, 0.0), "{sides:?}"),
                     "furniture_foot" | "castor" => {
                         assert!(near(sides[2], row["height"].as_f64().unwrap()) && near(b.max.z, 0.0), "{family}: {sides:?}")

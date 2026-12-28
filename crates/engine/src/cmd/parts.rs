@@ -66,7 +66,8 @@ pub static COMMANDS: &[CommandSpec] = &[
          parallel_pin_unhardened | bearing | \
          shoulder_screw | hex_bolt_gost | socket_head_cap_screw_gost | set_screw_gost | set_screw_cone | set_screw_dog | hex_nut_gost | hex_nut_thin_gost | washer_gost | washer_large_gost | \
          dowel_pin_gost | hex_cap_screw_inch | hex_nut_inch | washer_sae | washer_uss | washer_narrow, also iso_7092, din_433, narrow_washer, iso_4035, iso_2338 | \
-         wood_screw | tee_nut | furniture hardware: cup_hinge_full | cup_hinge_half | cup_hinge_inset | drawer_slide | bar_handle | knob | shelf_pin | \
+         wood_screw | tee_nut | furniture hardware: cup_hinge_full | cup_hinge_half | cup_hinge_inset | drawer_slide | push_latch | cup_hinge_free_full | \
+         cup_hinge_free_half | cup_hinge_free_inset | drawer_slide_push | bar_handle | knob | shelf_pin | \
          cam_fitting | furniture_foot | castor | wooden_dowel); size? (\"M6\", \"608\" or \"683ZZ\" for bearings, \"1/2-13 UNC\" for inch screws and nuts, \
          \"1/2\" for inch washers, \"4\" for a 4 mm wood screw; left out with at or picks: the size the first picked hole was made for — the screw the hole is tapped for, else the largest that fits it, \"parts.hole_size\" asks the same); \
          length? (mm, inch parts too; screws, bolts, set screws, pins, wood screws; a tee nut's overall height, one of its size's; default a standard length near 2.5 d, a tee nut's lowest height); \
