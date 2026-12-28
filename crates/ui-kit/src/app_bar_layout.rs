@@ -424,6 +424,9 @@ pub mod application {
         let action_count = m.actions.len().min(MAX_ITEMS.saturating_sub(16 + quick_count));
         let pill_count = m.pills.len().min(MAX_ITEMS.saturating_sub(14 + action_count + quick_count));
         let name = clean(m.name);
+        // Without a window's own buttons (a phone, a browser) Save, Undo and Redo stay when Home,
+        // Settings and Help have gone to the More menu.
+        let (undo, settings, help) = if clean(left) + clean(right) > 0.0 { (84_u8, 90, 90) } else { (89, 80, 79) };
         let mut slots = Vec::new();
         if m.leading.is_some() {
             slots.push(Item::new("leading", Zone::Start, &[ICON_WIDTH], 85));
@@ -431,9 +434,8 @@ pub mod application {
         slots.push(Item::new("home", Zone::Start, &[ICON_WIDTH], 85));
         slots.push(Item::new("file", Zone::Start, &[clean(m.file).max(ICON_WIDTH)], 255).never_overflow());
         for (i, wide) in m.actions.iter().take(action_count).enumerate() {
-            // Of Undo and Redo, the last gives way first. On a phone they stay, with Save, when
-            // Home, Settings and Help have gone to the More menu.
-            let priority = if *wide { 89_u8.saturating_sub(i.min(3) as u8) } else { 90 };
+            // Of Undo and Redo, the last gives way first.
+            let priority = if *wide { undo.saturating_sub(i.min(3) as u8) } else { 90 };
             slots.push(Item::new(&format!("action:{i}"), Zone::Start, &[ICON_WIDTH], priority));
         }
         for i in 0..quick_count {
@@ -448,8 +450,8 @@ pub mod application {
         if let Some((full, _)) = m.search {
             slots.push(Item::new("search", Zone::End, &[clean(full).max(ICON_WIDTH), ICON_WIDTH], 30));
         }
-        slots.push(Item::new("settings", Zone::End, &[ICON_WIDTH], 80));
-        slots.push(Item::new("help", Zone::End, &[ICON_WIDTH], 79));
+        slots.push(Item::new("settings", Zone::End, &[ICON_WIDTH], settings));
+        slots.push(Item::new("help", Zone::End, &[ICON_WIDTH], help));
         let report_full = CONTENT_PADDING * 2.0 + PILL_ICON + GAP + clean(m.report);
         let report = if m.report_icon_only { vec![PILL_HEIGHT] } else { vec![report_full, PILL_HEIGHT] };
         slots.push(Item::new("report", Zone::End, &report, 40));
