@@ -768,7 +768,9 @@ fn file_menu(app: &mut SolveApp, ctx: &egui::Context) {
 /// The File menu's rows, each named by what it runs ([`run_file_row`]).
 pub(crate) fn file_rows(app: &SolveApp) -> Vec<crate::ui_kit::Item> {
     use crate::ui_kit::Item;
-    let row = |id: &str, label: &str, key: &str, icon: &str, enabled: bool| Item::action(id, label, icon).key(key).on_if(enabled);
+    let row = |id: &str, label: &str, key: &str, icon: &str, enabled: bool| {
+        Item::action(id, label, icon).key(if app.touch_device { "" } else { key }).on_if(enabled)
+    };
     let button = |id: &str, label: &str, icon: &str, tip: Option<&str>| {
         let mut item = Item::action(id, label, icon);
         item.tip = tip.map(str::to_string);

@@ -26,6 +26,8 @@ mod api_client;
 pub mod attach;
 pub mod backend;
 pub(crate) mod bridge;
+#[cfg(not(target_arch = "wasm32"))]
+mod claude_words;
 pub mod context;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod discover;

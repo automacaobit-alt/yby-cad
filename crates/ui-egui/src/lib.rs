@@ -1454,6 +1454,8 @@ pub struct SolveApp {
     pen_release: Option<egui::Pos2>,
     /// Touchscreen navigation as the last frame left it (`pencil::pen_turns_on_touch`).
     touch_nav_seen: Option<bool>,
+    /// A phone or a tablet, where a finger is the main pointer ([`yby::start_touch`]).
+    pub(crate) touch_device: bool,
     /// A pen tip has touched since the app started: the pen does the tools' work, so fingers move
     /// the view during a tool or a dialog too (`navigation::handle`).
     pub(crate) pen_seen: bool,
@@ -1868,6 +1870,7 @@ impl SolveApp {
             pen_buttons: pen_buttons::State::default(),
             pen_release: None,
             touch_nav_seen: None,
+            touch_device: false,
             pen_seen: false,
             desktop_pen_reader: false,
             held_pen_release: None,

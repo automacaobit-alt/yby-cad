@@ -940,7 +940,7 @@ pub fn show(app: &mut SolveApp, ui: &mut egui::Ui) {
         back: Some(start_page::Back {
             template: template!(app, "home.back").into(),
             document: solidcraft_ui_text::Locale::for_language(&app.preferences.language).given_name(&app.session.doc.name).into(),
-            shortcut: "Esc".into(),
+            shortcut: crate::yby::shortcut(app, "Esc".into()).into(),
             chosen: FileAction::Back,
             // The File view handles Escape above, after its own windows and questions.
             escape: false,
@@ -1010,7 +1010,7 @@ fn rail(app: &SolveApp) -> Vec<start_page::RailItem<'_, FileAction>> {
         rail.push(start_page::RailItem::Entry(start_page::RailEntry {
             id: id.into(),
             label,
-            shortcut: shortcut.into(),
+            shortcut: crate::yby::shortcut(app, shortcut).into(),
             selected: section == Some(app.home.section),
             enabled: enabled && !busy,
             chosen,
@@ -1057,7 +1057,7 @@ fn start_body(app: &SolveApp, few_tiles: bool) -> start_page::Start<'_, FileActi
         }
     });
     let shortcut = if cfg!(target_os = "macos") { "⌘O" } else { "Ctrl+O" };
-    let open_hint = tr!("home.open_hint", shortcut = shortcut);
+    let open_hint = if app.touch_device { tr!(app, "home.open_hint_touch").to_owned() } else { tr!("home.open_hint", shortcut = shortcut) };
     let mut tiles = vec![
         // A Unified design: everything in one .sc, as ever, first.
         ("home:new_mm", "new", tr!(app, "home.new_mm"), start_page::Label::from(tr!(app, "home.new_unified_hint")), true, FileAction::New("mm")),
@@ -1126,7 +1126,7 @@ fn recent_entry<'a>(app: &'a SolveApp, index: usize, path: &'a str) -> start_pag
     let shown_path: start_page::Label<'a> = if missing {
         format!("{} · {}", tr!(app, "home.missing"), friendly_path(path)).into()
     } else if path.starts_with("/disk/") {
-        app.tr_label("On your computer").into()
+        if app.touch_device { tr!(app, "home.on_this_device") } else { app.tr_label("On your computer") }.into()
     } else if path.starts_with("/opfs/") {
         tr!(app, "home.in_this_browser").into()
     } else {

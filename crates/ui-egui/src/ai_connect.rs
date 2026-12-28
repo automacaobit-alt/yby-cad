@@ -68,7 +68,7 @@ fn spawn(remove: bool) -> Option<std::sync::mpsc::Receiver<Vec<&'static str>>> {
     std::thread::Builder::new()
         .name("ai-connect".into())
         .spawn(move || {
-            let q = setup::quiet(&setup::Env::from_process(), &cli, remove);
+            let q = setup::quiet(&setup::Env::from_process(), &cli, remove, crate::yby::offers_client);
             if remove {
                 // Turned off: the next time it is on, the clients are news again.
                 if let Some(f) = announced_file() {

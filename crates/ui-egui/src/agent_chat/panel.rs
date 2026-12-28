@@ -7,6 +7,8 @@ use egui::{Align, Align2, Color32, Id, Layout, Rect, RichText, Sense, Stroke, po
 use solidcraft_engine::panels::Flow;
 
 #[cfg(not(target_arch = "wasm32"))]
+use super::claude_words::{explained, in_language};
+#[cfg(not(target_arch = "wasm32"))]
 use super::export::export_dialog;
 use super::*;
 use crate::ui_kit;
@@ -2158,7 +2160,7 @@ pub(super) fn config_choice_name<'a>(option: &acp::ConfigOption, choice: &'a acp
     match (option.category.as_str(), option.id.as_str(), choice.value.as_str()) {
         ("speed", "fast-mode", "off") => tr!("ui.standard"),
         ("speed", "fast-mode", "on") => agents::ServiceTier::Fast.label(),
-        _ => &choice.name,
+        _ => in_language(&choice.name),
     }
 }
 
@@ -2169,7 +2171,7 @@ pub(super) fn config_value<'a>(option: &'a acp::ConfigOption, current: Option<&'
 
 #[cfg(not(target_arch = "wasm32"))]
 pub(super) fn config_name(option: &acp::ConfigOption) -> &str {
-    if option.name.is_empty() { &option.id } else { &option.name }
+    if option.name.is_empty() { &option.id } else { in_language(&option.name) }
 }
 
 /// "Name · value", so each picker says what it sets.
@@ -2242,7 +2244,7 @@ fn config_select(chat: &mut AgentChat, ui: &mut egui::Ui, option: &acp::ConfigOp
     };
     let name = config_name(option);
     let service_tier = is_service_tier_option(option);
-    let tip = [label.as_str(), option.description.as_str(), current.map_or("", |choice| choice.description.as_str())]
+    let tip = [label.as_str(), &explained(&option.description), &explained(current.map_or("", |choice| &choice.description))]
         .into_iter()
         .filter(|part| !part.is_empty())
         .collect::<Vec<_>>()
@@ -2251,13 +2253,15 @@ fn config_select(chat: &mut AgentChat, ui: &mut egui::Ui, option: &acp::ConfigOp
     let enabled = !pending && !option.options.is_empty();
     let handles = format!("agent_chat:config:{}", option.id);
     let response = if option.category == "model" {
+        let tips: Vec<_> = option.options.iter().map(|choice| explained(&choice.description)).collect();
         let choices: Vec<ui_kit::SearchChoice<'_>> = option
             .options
             .iter()
-            .map(|choice| ui_kit::SearchChoice {
+            .zip(&tips)
+            .map(|(choice, tip)| ui_kit::SearchChoice {
                 value: &choice.value,
-                label: &choice.name,
-                tip: &choice.description,
+                label: in_language(&choice.name),
+                tip,
                 group: choice.group.as_deref(),
                 ..Default::default()
             })
@@ -2310,7 +2314,7 @@ fn config_select(chat: &mut AgentChat, ui: &mut egui::Ui, option: &acp::ConfigOp
                             let name = config_choice_name(option, choice);
                             let row = ui_kit::list_picker(ui, &choice.value, &compact_text(name, 32), choice.value == option.current_value);
                             let row = row.backing_on_hover_text(
-                                [name, choice.description.as_str()].into_iter().filter(|part| !part.is_empty()).collect::<Vec<_>>().join("\n"),
+                                [name, &explained(&choice.description)].into_iter().filter(|part| !part.is_empty()).collect::<Vec<_>>().join("\n"),
                             );
                             solidcraft_ui_registry::publish_handle(&format!("{handles}:{}", choice.value), row.rect.center());
                             if row.clicked() {
@@ -2460,6 +2464,13 @@ mod config_ui_tests {
         let mut effort = option("effort", "thought_level", &[("medium", "Medium", None)]);
         effort.name = "Effort".into();
         assert_eq!(config_button_label(&effort, effort.options.first()), "Effort · Medium");
+        // Claude sends its names in English; they are shown in the person's language.
+        let portuguese = solidcraft_ui_text::scope("pt-BR");
+        assert_eq!(config_button_label(&effort, effort.options.first()), "Esforço · Médio");
+        effort.options[0].name = "Something new".into();
+        assert_eq!(config_button_label(&effort, effort.options.first()), "Esforço · Something new");
+        assert_eq!(explained("Haiku · Fastest for quick answers"), "Haiku · O mais rápido, para respostas curtas");
+        drop(portuguese);
         // An agent that sends no name, or a value it does not list.
         effort.name.clear();
         effort.current_value = "turbo".into();

@@ -172,7 +172,8 @@ fn connect_view(result: Option<(String, bool)>) -> ConnectView {
     use solidcraft_engine::agent_setup as setup;
     match lasting_cli() {
         Ok(cli) => {
-            let assistants = setup::assistants(&setup::Env::from_process(), &cli);
+            let mut assistants = setup::assistants(&setup::Env::from_process(), &cli);
+            assistants.retain(|a| crate::yby::offers_client(a.client));
             ConnectView { cli: Some(cli), problem: None, assistants, result }
         }
         Err(problem) => ConnectView { cli: None, problem: Some(problem), assistants: Vec::new(), result },
@@ -258,7 +259,7 @@ fn connect(app: &mut SolveApp, ctx: &egui::Context) {
                         if *error { ui_kit::Text::Error("connect_result") } else { ui_kit::Text::Report("connect_result", false) },
                     );
                 }
-                if let Some(cli) = &view.cli {
+                if let Some(cli) = view.cli.as_ref().filter(|_| !crate::yby::ONLY_CLAUDE) {
                     ui.add_space(solidcraft_theme::Tokens::get().space_8);
                     ui_kit::text(ui, tr!("help.connect_other"), ui_kit::Text::Heading("connect_other"));
                     ui_kit::text(ui, tr!("help.connect_other_note"), ui_kit::Text::Note("connect_other_note"));

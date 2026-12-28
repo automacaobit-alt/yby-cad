@@ -602,8 +602,13 @@ pub fn page(app: &mut SolveApp, ui: &mut egui::Ui) {
 fn connecting_section(app: &mut SolveApp, ui: &mut egui::Ui) {
     ui_kit::settings_section(ui, "assistant_connecting", tr!("prefs.assistant_connecting"), |ui| {
         let connect_locked = app.policy.locks("connect_ai_apps");
+        let (connect, connect_note) = if crate::yby::ONLY_CLAUDE {
+            ("ai.prefs.connect_claude", "ai.prefs.connect_claude_note")
+        } else {
+            ("ai.prefs.connect_apps", "ai.prefs.connect_apps_note")
+        };
         for (label, help, handle, value) in [
-            ("ai.prefs.connect_apps", "ai.prefs.connect_apps_note", "connect_ai_apps", &mut app.preferences.connect_ai_apps),
+            (connect, connect_note, "connect_ai_apps", &mut app.preferences.connect_ai_apps),
             ("ai.prefs.background_commands", "ui.agent_off_thread_note", "agent_off_thread", &mut app.preferences.agent_off_thread),
             ("ai.prefs.connect_at_start", "ai.prefs.connect_at_start_note", "agent_connect_at_start", &mut app.preferences.agent_connect_at_start),
             ("ai.prefs.open_at_start", "ai.prefs.open_at_start_note", "agent_chat_open_at_start", &mut app.preferences.agent_chat_open_at_start),
@@ -1290,7 +1295,7 @@ fn agents_section(app: &mut SolveApp, ui: &mut egui::Ui) {
                                                         let item = if choice.description.is_empty() {
                                                             item
                                                         } else {
-                                                            item.backing_on_hover_text(&choice.description)
+                                                            item.backing_on_hover_text(super::claude_words::explained(&choice.description))
                                                         };
                                                         if item.clicked() && choice.value != option.current_value {
                                                             picked_option = Some((entry.id.clone(), option.id.clone(), choice.value.clone()));
@@ -1312,6 +1317,7 @@ fn agents_section(app: &mut SolveApp, ui: &mut egui::Ui) {
                                                 crate::ui_kit::settings_search::follow(ui, val, response.rect);
                                             }
                                             let tip = [option.description.as_str(), current_choice.map_or("", |c| c.description.as_str())]
+                                                .map(super::claude_words::explained)
                                                 .into_iter()
                                                 .filter(|s| !s.is_empty())
                                                 .collect::<Vec<_>>()

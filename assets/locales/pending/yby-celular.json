@@ -1,23 +1,37 @@
 {
   "ar": {
-    "home.more_hint": "استيراد، بوصات، قطعة، تجميع أو رسم"
+    "home.more_hint": "استيراد، بوصات، قطعة، تجميع أو رسم",
+    "home.on_this_device": "على هذا الجهاز",
+    "home.open_hint_touch": "تصميم ‎.sc"
   },
   "en": {
-    "home.more_hint": "Import, inches, part, assembly or drawing"
+    "home.more_hint": "Import, inches, part, assembly or drawing",
+    "home.on_this_device": "On this device",
+    "home.open_hint_touch": "A .sc design"
   },
   "he": {
-    "home.more_hint": "ייבוא, אינצ׳ים, חלק, הרכבה או שרטוט"
+    "home.more_hint": "ייבוא, אינצ׳ים, חלק, הרכבה או שרטוט",
+    "home.on_this_device": "במכשיר זה",
+    "home.open_hint_touch": "עיצוב ‎.sc"
   },
   "ja": {
-    "home.more_hint": "インポート、インチ、部品、アセンブリ、図面"
+    "home.more_hint": "インポート、インチ、部品、アセンブリ、図面",
+    "home.on_this_device": "このデバイス上",
+    "home.open_hint_touch": ".sc デザイン"
   },
   "pt-BR": {
-    "home.more_hint": "Importar, polegadas, peça, montagem ou desenho técnico"
+    "home.more_hint": "Importar, polegadas, peça, montagem ou desenho técnico",
+    "home.on_this_device": "Neste aparelho",
+    "home.open_hint_touch": "Um projeto .sc"
   },
   "vi": {
-    "home.more_hint": "Nhập, inch, chi tiết, cụm lắp ráp hoặc bản vẽ"
+    "home.more_hint": "Nhập, inch, chi tiết, cụm lắp ráp hoặc bản vẽ",
+    "home.on_this_device": "Trên thiết bị này",
+    "home.open_hint_touch": "Một thiết kế .sc"
   },
   "zh": {
-    "home.more_hint": "导入、英寸、零件、装配体或工程图"
+    "home.more_hint": "导入、英寸、零件、装配体或工程图",
+    "home.on_this_device": "在此设备上",
+    "home.open_hint_touch": ".sc 设计"
   }
 }

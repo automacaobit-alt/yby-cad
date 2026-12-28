@@ -816,13 +816,14 @@ pub struct Quiet {
     pub removed: Vec<&'static str>,
 }
 
-/// Make `solidcraft-cli` at `exe` available to every installed client (`Mode::Add`), or take
-/// the entries setup wrote out of them again (`remove`). Quiet and best effort, for the app: a
-/// client that fails is skipped. The rules for the user's own entries are the same as `setup`'s.
-pub fn quiet(env: &Env, exe: &str, remove: bool) -> Quiet {
+/// Make `solidcraft-cli` at `exe` available to every installed client `wanted` accepts
+/// (`Mode::Add`), or take the entries setup wrote out of all of them again (`remove`).
+/// Quiet and best effort, for the app: a client that fails is skipped. The rules for the user's
+/// own entries are the same as `setup`'s.
+pub fn quiet(env: &Env, exe: &str, remove: bool, wanted: impl Fn(&str) -> bool) -> Quiet {
     let mode = if remove { Mode::Remove } else { Mode::Add };
     let mut q = Quiet::default();
-    for t in detect(env, None) {
+    for t in detect(env, None).into_iter().filter(|t| remove || wanted(t.client)) {
         // Adding writes `solidcraft` only (plain `mcp` finds the app by itself); removing also
         // takes out a `solidcraft-live` that is ours.
         let Ok((_, changes)) = configure_file(&t, exe, remove, false, mode) else { continue };
@@ -1091,18 +1092,21 @@ mod tests {
         std::fs::create_dir_all(h.join(".cursor")).unwrap();
         std::fs::create_dir_all(h.join(".gemini")).unwrap();
         let env = Env { home: Some(h.clone()), appdata: None, local_appdata: None, xdg_config: Some(h.join("xdg")), codex_home: None };
-        let q = quiet(&env, EXE, false);
+        // A client that is not wanted is left alone.
+        assert_eq!(quiet(&env, EXE, false, |client| client == "claude-code"), Quiet::default());
+        assert!(!h.join(".cursor/mcp.json").exists() && !h.join(".gemini/settings.json").exists());
+        let q = quiet(&env, EXE, false, |_| true);
         assert_eq!(q.added, ["cursor", "gemini"]);
         let t = std::fs::read_to_string(h.join(".cursor/mcp.json")).unwrap();
         assert!(t.contains("\"solidcraft\"") && !t.contains("solidcraft-live"), "{t}");
         // A second run changes nothing and names nobody.
-        assert_eq!(quiet(&env, EXE, false), Quiet::default());
+        assert_eq!(quiet(&env, EXE, false, |_| true), Quiet::default());
         // An old path is refreshed without being called new.
         std::fs::write(h.join(".cursor/mcp.json"), t.replace(EXE, "/gone/solidcraft-cli")).unwrap();
-        assert_eq!(quiet(&env, EXE, false), Quiet::default());
+        assert_eq!(quiet(&env, EXE, false, |_| true), Quiet::default());
         assert!(std::fs::read_to_string(h.join(".cursor/mcp.json")).unwrap().contains(EXE));
         // Turning it off takes the entries out again.
-        assert_eq!(quiet(&env, EXE, true).removed, ["cursor", "gemini"]);
+        assert_eq!(quiet(&env, EXE, true, |_| false).removed, ["cursor", "gemini"]);
         assert!(!std::fs::read_to_string(h.join(".cursor/mcp.json")).unwrap().contains("solidcraft"));
         let _ = std::fs::remove_dir_all(&h);
     }
@@ -1113,7 +1117,7 @@ mod tests {
         std::fs::create_dir_all(h.join(".cursor")).unwrap();
         let env = Env { home: Some(h.clone()), appdata: None, local_appdata: None, xdg_config: Some(h.join("xdg")), codex_home: None };
         // The start-up registration sets up what is there.
-        assert_eq!(quiet(&env, EXE, false).added, ["cursor"]);
+        assert_eq!(quiet(&env, EXE, false, |_| true).added, ["cursor"]);
         // Muse Code is installed afterwards: the next look finds it, not yet set up.
         std::fs::create_dir_all(h.join("xdg/muse")).unwrap();
         let found = assistants(&env, EXE);

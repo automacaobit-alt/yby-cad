@@ -23,6 +23,16 @@ pub fn offers_agent(id: &str) -> bool {
     !ONLY_CLAUDE || id == "claude"
 }
 
+/// Whether the program connects itself to the AI app `id` on this computer.
+pub fn offers_client(id: &str) -> bool {
+    !ONLY_CLAUDE || is_claude_app(id)
+}
+
+/// Claude's own apps, as `agent_setup` names them.
+fn is_claude_app(id: &str) -> bool {
+    matches!(id, "claude-desktop" | "claude-code")
+}
+
 /// The version of the starting settings. Raise it to give everyone a new one, once.
 pub const SCREEN: u32 = 4;
 
@@ -99,12 +109,18 @@ pub fn start(app: &mut SolveApp) {
 /// On a phone or a tablet, where a finger is the main pointer: fingers turn, move and zoom the
 /// view, unless the person chose otherwise. Call it after [`start`].
 pub fn start_touch(app: &mut SolveApp) {
+    app.touch_device = true;
     if app.preferences.touchscreen_navigation_set_by_user {
         return;
     }
     app.preferences.touchscreen_navigation = true;
     // Not a change the person made.
     app.touch_nav_seen = Some(true);
+}
+
+/// `keys`, a shortcut named beside a button: nothing on a phone or a tablet, which has no keyboard.
+pub fn shortcut(app: &SolveApp, keys: String) -> String {
+    if app.touch_device { String::new() } else { keys }
 }
 
 /// Whether the Start page, `size` large, shows only its main tiles: on a phone, held either way.
@@ -186,6 +202,21 @@ mod tests {
         h.app.preferences.touchscreen_navigation_set_by_user = true;
         start_touch(&mut h.app);
         assert!(!h.app.preferences.touchscreen_navigation, "their choice stays");
+    }
+
+    #[test]
+    fn only_claudes_apps_are_connected() {
+        let clients = solidcraft_engine::agent_setup::CLIENTS;
+        assert_eq!(clients.iter().filter(|id| is_claude_app(id)).count(), 2, "{clients:?}");
+    }
+
+    #[test]
+    fn a_touch_device_names_no_shortcuts_in_the_file_menu() {
+        let mut h = Harness::new();
+        let keys = |app: &SolveApp| crate::toolbar::file_rows(app).iter().filter(|row| !row.shortcut.is_empty()).count();
+        assert!(keys(&h.app) > 0);
+        start_touch(&mut h.app);
+        assert_eq!(keys(&h.app), 0);
     }
 
     /// The panels' saved layout is read after `start`, and has the Browser open.
