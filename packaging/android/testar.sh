@@ -36,7 +36,8 @@ sleep 25; photo fim
 "$adb" shell wm user-rotation lock 0; sleep 12; photo em-pe
 keyboard() { "$adb" shell dumpsys input_method | grep -o -m1 'mInputShown=[a-z]*' | sed "s/^/$1: /" | tee -a "$out/teclado.txt" || true; }
 keyboard antes
-"$adb" shell "input tap ${NOME:-500 66}; input tap ${NOME:-500 66}"; sleep 6; keyboard nome; photo nome
+"$adb" shell input tap 600 1150; sleep 8; photo projeto
+"$adb" shell "input tap ${NOME:-690 66}; input tap ${NOME:-690 66}"; sleep 6; keyboard nome; photo nome
 "$adb" shell input text Suporte; "$adb" shell input keyevent 66; sleep 5; keyboard depois; photo nome-novo
 # Save As (Ctrl+Shift+S) asks for a folder; the file is there, and Save writes to it again.
 press() { # the button of an Android window, by its text
