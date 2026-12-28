@@ -28,8 +28,14 @@
     "cut.turn": "يمكن وضع القطع عكس اتجاه الألياف",
     "cut.width": "العرض",
     "help.assembly.cut_list": "تسرد القطع المسطحة المراد قصها من الألواح مع مقاساتها وشريط الحواف، وتعرض موضعها على كل لوح. استخدمها لشراء الألواح وقص قطعة أثاث.",
+    "sample.drawer_unit.about": "بعدد الأدراج الذي تريده، بسكك ومقابض، جاهزة لقائمة القص",
+    "sample.drawer_unit.name": "وحدة أدراج",
     "sample.kitchen_cabinet.about": "خزانة ببابين تتحكم بها مقاساتها، جاهزة لقائمة القص",
-    "sample.kitchen_cabinet.name": "خزانة مطبخ"
+    "sample.kitchen_cabinet.name": "خزانة مطبخ",
+    "sample.wall_cabinet.about": "خزانة ببابين تعلق على الجدار، بمفصلات ومقابض، جاهزة لقائمة القص",
+    "sample.wall_cabinet.name": "خزانة جدارية",
+    "sample.wardrobe.about": "بابان ورفوف وقضيب تعليق ورف للحقائب، جاهزة لقائمة القص",
+    "sample.wardrobe.name": "خزانة ملابس"
   },
   "en": {
     "cmd.assembly_cut_list": "Cut List",
@@ -60,8 +66,14 @@
     "cut.turn": "Parts may lie across the grain",
     "cut.width": "Width",
     "help.assembly.cut_list": "Lists the flat parts to cut from sheets, with their sizes and edge tape, and shows how they lie on each sheet. Use it to buy the sheets and cut a piece of furniture.",
+    "sample.drawer_unit.about": "As many drawers as you ask for, with slides and handles, ready for the cut list",
+    "sample.drawer_unit.name": "Drawer Unit",
     "sample.kitchen_cabinet.about": "Two-door cabinet driven by its measures, ready for the cut list",
-    "sample.kitchen_cabinet.name": "Kitchen Cabinet"
+    "sample.kitchen_cabinet.name": "Kitchen Cabinet",
+    "sample.wall_cabinet.about": "Two-door cabinet to hang on the wall, with hinges and handles, ready for the cut list",
+    "sample.wall_cabinet.name": "Wall Cabinet",
+    "sample.wardrobe.about": "Two doors, shelves, a hanging rail and a luggage shelf, ready for the cut list",
+    "sample.wardrobe.name": "Wardrobe"
   },
   "he": {
     "cmd.assembly_cut_list": "רשימת חיתוך",
@@ -92,8 +104,14 @@
     "cut.turn": "מותר להניח חלקים בניצב לסיבים",
     "cut.width": "רוחב",
     "help.assembly.cut_list": "מציגה את החלקים השטוחים לחיתוך מלוחות, עם המידות וסרט הקנט, ואיך הם מונחים על כל לוח. השתמשו בה לקניית לוחות ולחיתוך רהיט.",
+    "sample.drawer_unit.about": "כמה מגירות שתרצו, עם מסילות וידיות, מוכנה לרשימת חיתוך",
+    "sample.drawer_unit.name": "יחידת מגירות",
     "sample.kitchen_cabinet.about": "ארון שתי דלתות שנקבע לפי מידותיו, מוכן לרשימת חיתוך",
-    "sample.kitchen_cabinet.name": "ארון מטבח"
+    "sample.kitchen_cabinet.name": "ארון מטבח",
+    "sample.wall_cabinet.about": "ארון שתי דלתות לתלייה על הקיר, עם צירים וידיות, מוכן לרשימת חיתוך",
+    "sample.wall_cabinet.name": "ארון תלוי",
+    "sample.wardrobe.about": "שתי דלתות, מדפים, מוט תלייה ומדף למזוודות, מוכן לרשימת חיתוך",
+    "sample.wardrobe.name": "ארון בגדים"
   },
   "ja": {
     "cmd.assembly_cut_list": "カットリスト",
@@ -124,8 +142,14 @@
     "cut.turn": "木目に直交する配置を許可",
     "cut.width": "幅",
     "help.assembly.cut_list": "板材から切り出す平らな部品を、寸法と木口テープとともに一覧にし、各板での配置を表示します。板の購入や家具の木取りに使います。",
+    "sample.drawer_unit.about": "引き出しの数を自由に決められます。レールと取っ手付きで、カットリストにそのまま使えます",
+    "sample.drawer_unit.name": "引き出しユニット",
     "sample.kitchen_cabinet.about": "寸法で変わる両開きのキャビネット。カットリストにそのまま使えます",
-    "sample.kitchen_cabinet.name": "キッチンキャビネット"
+    "sample.kitchen_cabinet.name": "キッチンキャビネット",
+    "sample.wall_cabinet.about": "壁に吊る両開きの戸棚。丁番と取っ手付きで、カットリストにそのまま使えます",
+    "sample.wall_cabinet.name": "吊り戸棚",
+    "sample.wardrobe.about": "両開きの扉、棚、ハンガーパイプ、上段の棚付きで、カットリストにそのまま使えます",
+    "sample.wardrobe.name": "洋服だんす"
   },
   "pt-BR": {
     "cmd.assembly_cut_list": "Lista de corte",
@@ -156,8 +180,14 @@
     "cut.turn": "As peças podem ficar atravessadas no veio",
     "cut.width": "Largura",
     "help.assembly.cut_list": "Lista as peças planas para cortar de chapas, com as medidas e a fita de borda, e mostra como elas ficam em cada chapa. Use para comprar as chapas e cortar um móvel.",
+    "sample.drawer_unit.about": "Quantas gavetas você quiser, com corrediças e puxadores, pronto para a lista de corte",
+    "sample.drawer_unit.name": "Gaveteiro",
     "sample.kitchen_cabinet.about": "Armário de duas portas comandado pelas medidas, pronto para a lista de corte",
-    "sample.kitchen_cabinet.name": "Armário de cozinha"
+    "sample.kitchen_cabinet.name": "Armário de cozinha",
+    "sample.wall_cabinet.about": "Armário de duas portas para pendurar na parede, com dobradiças e puxadores, pronto para a lista de corte",
+    "sample.wall_cabinet.name": "Armário aéreo",
+    "sample.wardrobe.about": "Duas portas, prateleiras, cabideiro e maleiro, pronto para a lista de corte",
+    "sample.wardrobe.name": "Guarda-roupa"
   },
   "vi": {
     "cmd.assembly_cut_list": "Danh sách cắt",
@@ -188,8 +218,14 @@
     "cut.turn": "Cho phép đặt chi tiết ngang vân",
     "cut.width": "Rộng",
     "help.assembly.cut_list": "Liệt kê các chi tiết phẳng cần cắt từ tấm ván, kèm kích thước và nẹp cạnh, và cho thấy cách xếp trên từng tấm. Dùng để mua ván và cắt đồ nội thất.",
+    "sample.drawer_unit.about": "Bao nhiêu ngăn kéo tùy bạn, có ray và tay nắm, sẵn sàng cho danh sách cắt",
+    "sample.drawer_unit.name": "Tủ ngăn kéo",
     "sample.kitchen_cabinet.about": "Tủ hai cánh điều khiển bằng kích thước, sẵn sàng cho danh sách cắt",
-    "sample.kitchen_cabinet.name": "Tủ bếp"
+    "sample.kitchen_cabinet.name": "Tủ bếp",
+    "sample.wall_cabinet.about": "Tủ hai cánh treo tường, có bản lề và tay nắm, sẵn sàng cho danh sách cắt",
+    "sample.wall_cabinet.name": "Tủ treo tường",
+    "sample.wardrobe.about": "Hai cánh, kệ, thanh treo và ngăn để vali, sẵn sàng cho danh sách cắt",
+    "sample.wardrobe.name": "Tủ quần áo"
   },
   "zh": {
     "cmd.assembly_cut_list": "下料清单",
@@ -220,7 +256,13 @@
     "cut.turn": "零件可横放于木纹",
     "cut.width": "宽度",
     "help.assembly.cut_list": "列出要从板材上切割的平板零件及其尺寸和封边，并显示它们在每张板上的排布。用于购买板材和裁切家具。",
+    "sample.drawer_unit.about": "抽屉数量随意设定，带滑轨和拉手，可直接生成下料清单",
+    "sample.drawer_unit.name": "抽屉柜",
     "sample.kitchen_cabinet.about": "由尺寸驱动的双门柜，可直接生成下料清单",
-    "sample.kitchen_cabinet.name": "橱柜"
+    "sample.kitchen_cabinet.name": "橱柜",
+    "sample.wall_cabinet.about": "挂在墙上的双门柜，带铰链和拉手，可直接生成下料清单",
+    "sample.wall_cabinet.name": "吊柜",
+    "sample.wardrobe.about": "双门，带层板、挂衣杆和顶部储物层，可直接生成下料清单",
+    "sample.wardrobe.name": "衣柜"
   }
 }

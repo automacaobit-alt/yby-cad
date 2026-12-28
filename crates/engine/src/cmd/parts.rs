@@ -39,6 +39,10 @@ const HOLE_SIZE_CONTRACT: TypedContract<PartsHoleSizeParams> = TypedContract::ne
 #[path = "fastener_stack.rs"]
 pub(super) mod stack;
 
+/// Furniture hardware: hinges, slides, handles, feet.
+#[path = "furniture_parts.rs"]
+pub(super) mod furniture;
+
 pub static COMMANDS: &[CommandSpec] = &[
     CommandSpec::new("parts.library", "Standard Parts", crate::checked!("parts.library", library))
         .icon("library")
@@ -62,7 +66,8 @@ pub static COMMANDS: &[CommandSpec] = &[
          parallel_pin_unhardened | bearing | \
          shoulder_screw | hex_bolt_gost | socket_head_cap_screw_gost | set_screw_gost | set_screw_cone | set_screw_dog | hex_nut_gost | hex_nut_thin_gost | washer_gost | washer_large_gost | \
          dowel_pin_gost | hex_cap_screw_inch | hex_nut_inch | washer_sae | washer_uss | washer_narrow, also iso_7092, din_433, narrow_washer, iso_4035, iso_2338 | \
-         wood_screw | tee_nut); size? (\"M6\", \"608\" or \"683ZZ\" for bearings, \"1/2-13 UNC\" for inch screws and nuts, \
+         wood_screw | tee_nut | furniture hardware: cup_hinge_full | cup_hinge_half | cup_hinge_inset | drawer_slide | bar_handle | knob | shelf_pin | \
+         cam_fitting | furniture_foot | castor | wooden_dowel); size? (\"M6\", \"608\" or \"683ZZ\" for bearings, \"1/2-13 UNC\" for inch screws and nuts, \
          \"1/2\" for inch washers, \"4\" for a 4 mm wood screw; left out with at or picks: the size the first picked hole was made for — the screw the hole is tapped for, else the largest that fits it, \"parts.hole_size\" asks the same); \
          length? (mm, inch parts too; screws, bolts, set screws, pins, wood screws; a tee nut's overall height, one of its size's; default a standard length near 2.5 d, a tee nut's lowest height); \
          at?: [x,y,z] on a hole's rim or wall (the part seats on the hole's face with a rigid joint, head on the picked face and \
@@ -146,6 +151,13 @@ const FAMILIES: &[(&str, &str, &str)] = &[
     ("washer_uss", "Plain washer, USS (wide)", "ANSI B18.22.1 Type A"),
 ];
 
+/// Every family, furniture's own after the woodworking ones.
+fn families() -> impl Iterator<Item = (&'static str, &'static str, &'static str)> {
+    let at = FAMILIES.iter().position(|f| f.0 == "hex_bolt_gost").unwrap_or(FAMILIES.len());
+    let (first, last) = FAMILIES.split_at(at);
+    first.iter().chain(&furniture::FAMILIES).chain(last).copied()
+}
+
 /// The ids other than a family's own that `parts.insert` and `parts.library` take for it: the
 /// standards' names and a common one, as (alias, family).
 const FAMILY_ALIASES: &[(&str, &str)] = &[
@@ -192,6 +204,7 @@ fn materials(family: &str) -> &'static [&'static str] {
     match family {
         "dowel_pin" | "dowel_pin_gost" | "parallel_pin_unhardened" => PIN_MATERIALS,
         "bearing" => &[],
+        _ if furniture::is_furniture(family) => &[],
         _ => MATERIALS,
     }
 }
@@ -1171,6 +1184,7 @@ fn metric_listed(size: &str) -> Option<String> {
 /// bill-of-materials row come from it, so two spellings of one size are one part, not two.
 fn canonical_size(family: &str, size: &str) -> String {
     let listed = match family {
+        _ if furniture::is_furniture(family) => furniture::canonical_size(family, size),
         "hex_cap_screw_inch" | "hex_nut_inch" => unified(size).and_then(|_| kernel_threads::find(size.trim()).ok()).map(|t| t.designation),
         // A size written as a plain number is the row it matches: `4.0` and `d4` are `4`.
         "wood_screw" => numbered(WOOD_SCREW, size, |r| r.1).map(|r| r.0.to_string()),
@@ -1323,6 +1337,8 @@ enum Shape {
     /// A tee nut: a flange of diameter `flange` and thickness `c` on z 0…c, a barrel down −z to
     /// an overall height `h`, and a bore of the thread's diameter through both.
     TeeNut { d: f64, pitch: f64, barrel: f64, flange: f64, c: f64, h: f64 },
+    /// A piece of furniture hardware.
+    Furniture(furniture::Hardware),
 }
 
 /// What a rod's tip looks like.
@@ -1378,11 +1394,18 @@ enum Head {
     },
 }
 
+fn need_size(what: &str, size: &str) -> String {
+    format!("no {what} size `{size}` (parts.library lists them)")
+}
+
 /// The shape of one part of a family, from its standard's table: the size and, for screws, bolts,
 /// set screws and pins, a length in mm (a standard one near 2.5 d when none is given). The error
 /// says which family, size or length does not exist.
 fn shape(family: &str, size: &str, length: Option<f64>) -> std::result::Result<Shape, String> {
-    let need = |what: &str| format!("no {what} size `{size}` (parts.library lists them)");
+    if let Some(furniture) = furniture::shape(family, size, length) {
+        return furniture;
+    }
+    let need = |what: &str| need_size(what, size);
     let len = |d: f64| length.unwrap_or_else(|| default_length(d));
     Ok(match family {
         "socket_head_cap_screw" => {
@@ -2217,6 +2240,7 @@ fn build_shape(s: &mut Session, family: &str, sh: &Shape, mode: ThreadMode, body
             revolve(s, &[(r, foot), (barrel / 2.0, foot), (barrel / 2.0, 0.0), (flange / 2.0, 0.0), (flange / 2.0, c), (r, c)], "new", body_name)?;
             thread(s, mode, (d, pitch), Vec3::new(r, 0.0, (foot + c) / 2.0), Vec3::new(r, 0.0, foot + 0.1 * h), None, false)?;
         }
+        Shape::Furniture(hardware) => furniture::build(s, hardware, body_name)?,
         Shape::Bearing { bore, outer, width, od_chamfer, id_chamfer, boundary } => {
             // One profile all the way round: the chamfer on each face, the land, and the recess the
             // shoulder leaves. Real chamfers, so a general hand geometry is not needed and the
@@ -2318,7 +2342,7 @@ fn family_lengths(id: &str) -> Option<Vec<f64>> {
         "parallel_pin_unhardened" => Some(ISO_PIN_LENGTHS.to_vec()),
         "hex_cap_screw_inch" => Some(inch_lengths()),
         "wood_screw" => Some(WOOD_SCREW_LENGTHS.to_vec()),
-        _ => None,
+        _ => furniture::lengths(id).map(<[f64]>::to_vec),
     }
 }
 
@@ -2414,7 +2438,7 @@ fn family_sizes(id: &str) -> Vec<Value> {
             .iter()
             .map(|r| json!({"size": r.0, "d": metric(r.0).map(|m| m.0), "pitch": metric(r.0).map(|m| m.1), "barrel_diameter": r.1, "flange_diameter": r.2, "flange_thickness": r.3, "lengths": r.4}))
             .collect(),
-        _ => Vec::new(),
+        _ => furniture::rows(id),
     }
 }
 
@@ -2423,7 +2447,7 @@ fn family_sizes(id: &str) -> Vec<Value> {
 fn library(_s: &mut Session, p: &Value) -> Result<Value> {
     let fam = |id: &str| -> PartFamily {
         let mut sizes = family_sizes(id);
-        let (_, name, standard) = FAMILIES.iter().find(|f| f.0 == id).copied().unwrap_or(("", "", ""));
+        let (_, name, standard) = families().find(|f| f.0 == id).unwrap_or(("", "", ""));
         let lengths = family_lengths(id);
         if lengths.is_some() {
             for row in &mut sizes {
@@ -2449,14 +2473,13 @@ fn library(_s: &mut Session, p: &Value) -> Result<Value> {
         PartFamily { family: id.into(), name: name.into(), standard: standard.into(), system: system.into(), sizes, lengths, threads, materials }
     };
     match str_(p, "family") {
-        Some(f) if FAMILIES.iter().any(|x| x.0 == canonical_family(f)) => {
+        Some(f) if families().any(|x| x.0 == canonical_family(f)) => {
             reply("parts.library", PartsLibrary { families: None, family: Some(fam(&canonical_family(f))), param_warnings: Vec::new() })
         }
         Some(f) => Err(bad("parts.library", format!("unknown part family `{f}`"))),
-        None => reply(
-            "parts.library",
-            PartsLibrary { families: Some(FAMILIES.iter().map(|f| fam(f.0)).collect()), family: None, param_warnings: Vec::new() },
-        ),
+        None => {
+            reply("parts.library", PartsLibrary { families: Some(families().map(|f| fam(f.0)).collect()), family: None, param_warnings: Vec::new() })
+        }
     }
 }
 
@@ -2470,6 +2493,7 @@ fn part_name(family: &str, size: &str, sh: &Shape) -> String {
             format!("{} {}", label(family), size_with_length(family, size, *len))
         }
         Shape::TeeNut { h, .. } => format!("{} {}", label(family), size_with_length(family, size, *h)),
+        Shape::Furniture(furniture::Hardware::Slide { len }) => format!("{} {}", label(family), size_with_length(family, size, *len)),
         _ => format!("{} {size}", label(family)),
     }
 }
@@ -2480,9 +2504,11 @@ fn part_name(family: &str, size: &str, sh: &Shape) -> String {
 /// the head) unless its modelled thread leaves a plain shank under the head: that one is ISO 4014.
 fn identity(family: &str, size: &str, sh: &Shape, mode: ThreadMode) -> (String, String) {
     let off_standard = off_standard(family, size);
+    let given = size;
     let size = match sh {
         Shape::Screw { len, .. } | Shape::Rod { len, .. } | Shape::Shoulder { len, .. } => size_with_length(family, size, *len),
         Shape::TeeNut { h, .. } => size_with_length(family, size, *h),
+        Shape::Furniture(furniture::Hardware::Slide { len }) => size_with_length(family, size, *len),
         _ => size.to_string(),
     };
     let plain_shank =
@@ -2525,7 +2551,11 @@ fn identity(family: &str, size: &str, sh: &Shape, mode: ThreadMode) -> (String, 
         "washer_uss" => " W",
         _ => "",
     };
-    let name = FAMILIES.iter().find(|f| f.0 == family).map_or("Part", |f| f.1);
+    let name = families().find(|f| f.0 == family).map_or("Part", |f| f.1);
+    if furniture::is_furniture(family) {
+        // No standard names it: its own name does.
+        return (part_name(family, given, sh), format!("{name} {size}"));
+    }
     let part_number = if standard.is_empty() || off_standard { size.clone() } else { format!("{standard} {size}{series}") };
     (part_number, format!("{name} {size}"))
 }
@@ -2571,7 +2601,7 @@ fn label(family: &str) -> &'static str {
         "washer_uss" => "USS Washer",
         "wood_screw" => "Wood Screw",
         "tee_nut" => "Tee Nut",
-        _ => "Bearing",
+        _ => furniture::label(family).unwrap_or("Bearing"),
     }
 }
 
@@ -2824,7 +2854,7 @@ fn insert(s: &mut Session, p: &Value) -> Result<Value> {
     // A component takes its name trimmed, and a blank one is numbered: the reply and the seats say what it is called.
     let name = s.doc.components.iter().find(|x| x.id == comp).map_or(name, |x| x.name.clone());
     build(s, &family, &sh, mode, None)?;
-    let material_name = str_(p, "material").unwrap_or("Steel");
+    let material_name = str_(p, "material").unwrap_or_else(|| furniture::material(&family));
     let canonical = s.doc.material_name(material_name).ok_or_else(|| bad(cmd, format!("unknown material `{material_name}` (see material.list)")))?;
     let bodies: Vec<String> = s.model.state().bodies.iter().filter(|b| s.doc.model_body_component(b) == comp).map(|b| b.name.clone()).collect();
     for name in bodies {
@@ -3754,6 +3784,7 @@ fn shape_len(sh: &Shape) -> Option<f64> {
     match sh {
         Shape::Screw { len, .. } | Shape::Rod { len, .. } | Shape::Shoulder { len, .. } => Some(*len),
         Shape::TeeNut { h, .. } => Some(*h),
+        Shape::Furniture(hardware) => furniture::length(*hardware),
         _ => None,
     }
 }

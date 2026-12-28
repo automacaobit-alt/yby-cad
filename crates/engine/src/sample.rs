@@ -96,6 +96,24 @@ pub fn samples() -> Vec<Sample> {
             script: model!("armario_de_cozinha.json"),
             guided: true,
         },
+        Sample {
+            name: "Wall Cabinet",
+            about: "Two-door cabinet to hang on the wall, with hinges and handles, ready for the cut list",
+            script: model!("armario_aereo.json"),
+            guided: true,
+        },
+        Sample {
+            name: "Drawer Unit",
+            about: "As many drawers as you ask for, with slides and handles, ready for the cut list",
+            script: model!("gaveteiro.json"),
+            guided: true,
+        },
+        Sample {
+            name: "Wardrobe",
+            about: "Two doors, shelves, a hanging rail and a luggage shelf, ready for the cut list",
+            script: model!("guarda_roupa.json"),
+            guided: true,
+        },
     ]
 }
 

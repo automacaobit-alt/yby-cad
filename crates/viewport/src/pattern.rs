@@ -12,6 +12,9 @@ use std::sync::OnceLock;
 /// A picture's pixels along and across the grain, which changes much faster across.
 pub const SIZE: [u32; 2] = [512, 1024];
 
+/// How much stronger a photo's picture is than the screen's, in tenths.
+const PHOTO_STRENGTH: i16 = 18;
+
 /// The materials with a pattern.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Pattern {
@@ -253,8 +256,9 @@ impl Pattern {
             .chain(rows.iter().rev())
             .flat_map(|two| (0..row).map(move |x| [x, x + row].map(|at| two.get(at).copied().unwrap_or_default())))
             .flat_map(|[a, b]| {
-                // Few enough shades that the file stays small, too close to be told apart.
-                let shade = (i16::from(a) + i16::from(b)) / 8 * 4;
+                // Few enough shades that the file stays small, too close to be told apart, and
+                // stronger than on the screen: a photo's light and its cleaning soften them.
+                let shade = ((i16::from(a) + i16::from(b)) * PHOTO_STRENGTH / 80 * 4).clamp(-108, 108);
                 let ink = if shade > 0 { dark } else { light };
                 let a = f32::from(shade.unsigned_abs()) / 127.0;
                 [0, 1, 2].map(|k| (f32::from(look[k]) * (1.0 - a) + f32::from(ink[k]) * a).round().clamp(0.0, 255.0) as u8)

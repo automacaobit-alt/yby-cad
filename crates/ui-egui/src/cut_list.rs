@@ -145,6 +145,11 @@ fn total(list: &Value) -> String {
     tr!("cut.total", parts = &count.to_string(), sheets = &sheets(list).len().to_string(), metres = &metres)
 }
 
+/// What to buy: each bought part's name and count.
+fn hardware(list: &Value) -> Vec<[String; 2]> {
+    rows(list, "hardware").iter().map(|part| [part["name"].as_str().unwrap_or_default().to_owned(), part["count"].to_string()]).collect()
+}
+
 /// The settings as the design keeps them, with what the window changed.
 fn settings(list: &Value, d: &CutListWindow, tape: Option<(&str, [u64; 2])>) -> Value {
     let mut edging = serde_json::Map::new();
@@ -238,6 +243,13 @@ fn body(ui: &mut egui::Ui, d: &mut CutListWindow, list: &Value) -> Asked {
         return asked;
     }
     ui_kit::text(ui, &total(list), Text::Note("cut_list_total"));
+    let bought = hardware(list);
+    if !bought.is_empty() {
+        ui_kit::text(ui, tr!("cut.hardware"), Text::Heading("cut_list_hardware"));
+        for (at, [name, count]) in bought.iter().enumerate() {
+            ui_kit::text(ui, &format!("{count} × {name}"), Text::Note(&format!("cut_list_hardware:{at}")));
+        }
+    }
     for (at, warning) in warnings(list).iter().enumerate() {
         ui_kit::text(ui, warning, Text::Note(&format!("cut_list_warning:{at}")));
     }
@@ -357,6 +369,14 @@ fn table_file(list: &Value) -> String {
     for part in rows(list, "parts") {
         out.push_str(&line(cells(part).to_vec()));
     }
+    let bought = hardware(list);
+    if !bought.is_empty() {
+        out.push_str("\r\n");
+        out.push_str(&line(vec![tr!("cut.hardware").to_owned(), tr!("cut.count").to_owned()]));
+        for part in bought {
+            out.push_str(&line(part.to_vec()));
+        }
+    }
     out
 }
 
@@ -393,6 +413,14 @@ fn page(design: &str, list: &Value) -> String {
         out.push_str("</tr>\n");
     }
     let _ = writeln!(out, "</table>\n<p>{}</p>", escaped(&total(list)));
+    let bought = hardware(list);
+    if !bought.is_empty() {
+        let _ = writeln!(out, "<h2>{}</h2>\n<ul>", escaped(tr!("cut.hardware")));
+        for [name, count] in bought {
+            let _ = writeln!(out, "<li>{} × {}</li>", escaped(&count), escaped(&name));
+        }
+        out.push_str("</ul>\n");
+    }
     for warning in warnings(list) {
         let _ = writeln!(out, "<p>{}</p>", escaped(&warning));
     }
@@ -491,6 +519,24 @@ mod tests {
         assert_eq!(table.lines().count(), 3, "{table}");
         assert!(table.contains(&tape_text([1, 2])), "{table}");
         assert_eq!(safe_cell("=1+1"), "'=1+1");
+        assert!(!page.contains("<ul>"), "nothing to buy, no list of it");
+    }
+
+    /// The hardware put in from the parts library is on the list to buy, in the window's files too.
+    #[test]
+    fn the_hardware_is_on_the_list_to_buy() {
+        let mut h = Harness::new();
+        cupboard(&mut h);
+        let at = json!({"family": "bar_handle", "size": "160", "placements": [{"point": [0, 0, 900]}, {"point": [0, 100, 900]}]});
+        h.app.run("parts.insert", at).unwrap();
+        h.app.start(COMMAND);
+        h.frames(4);
+        let list = list(&h);
+        assert_eq!(rows(&list, "parts").len(), 2);
+        let [name, count] = hardware(&list).into_iter().next().unwrap();
+        assert!(name.contains("160") && count == "2", "{name}: {count}");
+        assert!(page("Test", &list).contains(&format!("<li>2 × {name}</li>")));
+        assert!(table_file(&list).lines().last().unwrap().contains(&name));
     }
 
     fn list_of(d: &CutListWindow) -> Value {

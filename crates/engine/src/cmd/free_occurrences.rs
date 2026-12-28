@@ -173,7 +173,7 @@ fn free_occurrences(s: &mut Session, p: &Value) -> Result<Value> {
             NearestNeighbor { occurrence, name, distance_mm: *gap, touching: *gap <= TOUCHING_MM }
         });
         let joints = joint_count.get(&id).copied().unwrap_or(0);
-        let is_fastener = s.doc.parts.get(&component).is_some_and(|part| part.family != NOT_A_FASTENER);
+        let is_fastener = s.doc.parts.get(&component).is_some_and(|part| part.family != NOT_A_FASTENER && !super::parts::furniture::is_furniture(&part.family));
         // Seated by a joint to any occurrence it touches, or to its nearest one.
         let seated = match &neighbor {
             Some(n) => {

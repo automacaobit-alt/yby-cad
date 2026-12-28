@@ -18,10 +18,13 @@ const END: f64 = 0.7;
 /// the middle of the box they make round it.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Board {
+    /// The middle of the box.
     pub center: [f64; 3],
     /// Along its longest side, which the grain follows.
     pub along: [f64; 3],
+    /// Along its width.
     pub across: [f64; 3],
+    /// Along its thickness.
     pub through: [f64; 3],
     /// Its sizes along the three axes.
     pub sizes: [f64; 3],

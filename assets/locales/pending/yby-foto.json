@@ -1,6 +1,7 @@
 {
   "ar": {
     "cmd.appearance_photo": "صورة واقعية",
+    "help.appearance.photo": "تلتقط صورة واقعية للتصميم في استوديو أو غرفة، كل قطعة بمادتها. استخدمها لعرض مشروع قبل تنفيذه.",
     "photo.aluminium": "ألمنيوم",
     "photo.beech": "زان",
     "photo.best": "دقيقة (الأبطأ)",
@@ -36,7 +37,8 @@
   },
   "en": {
     "cmd.appearance_photo": "Realistic Photo",
-    "photo.aluminium": "Aluminium",
+    "help.appearance.photo": "Takes a realistic picture of the design in a studio or a room, each part in its own material. Use it to show a project before it is made.",
+    "photo.aluminium": "Aluminum",
     "photo.beech": "Beech",
     "photo.best": "Fine (slowest)",
     "photo.birch": "Birch",
@@ -71,6 +73,7 @@
   },
   "he": {
     "cmd.appearance_photo": "תמונה ריאליסטית",
+    "help.appearance.photo": "יוצרת תמונה מציאותית של התכנון באולפן או בחדר, כל חלק בחומר שלו. השתמשו בה כדי להציג פרויקט לפני שמייצרים אותו.",
     "photo.aluminium": "אלומיניום",
     "photo.beech": "אשור",
     "photo.best": "מוקפדת (הכי איטית)",
@@ -106,6 +109,7 @@
   },
   "ja": {
     "cmd.appearance_photo": "リアルな写真",
+    "help.appearance.photo": "設計の写実的な画像を、スタジオや部屋の中で、部品ごとの材質で作ります。製作前にプロジェクトを見せるときに使います。",
     "photo.aluminium": "アルミニウム",
     "photo.beech": "ブナ",
     "photo.best": "高品質（最も遅い）",
@@ -141,6 +145,7 @@
   },
   "pt-BR": {
     "cmd.appearance_photo": "Foto realista",
+    "help.appearance.photo": "Faz uma imagem realista do projeto em um estúdio ou em uma sala, cada peça com o seu material. Use para mostrar um projeto antes de ele ser feito.",
     "photo.aluminium": "Alumínio",
     "photo.beech": "Faia",
     "photo.best": "Caprichada (mais demorada)",
@@ -176,6 +181,7 @@
   },
   "vi": {
     "cmd.appearance_photo": "Ảnh chân thực",
+    "help.appearance.photo": "Tạo ảnh chân thực của thiết kế trong phòng chụp hoặc căn phòng, mỗi chi tiết với vật liệu của nó. Dùng để giới thiệu dự án trước khi làm.",
     "photo.aluminium": "Nhôm",
     "photo.beech": "Gỗ dẻ gai",
     "photo.best": "Đẹp nhất (chậm nhất)",
@@ -211,6 +217,7 @@
   },
   "zh": {
     "cmd.appearance_photo": "真实感照片",
+    "help.appearance.photo": "在摄影棚或房间中为设计生成逼真的图片，每个零件使用自己的材料。用于在制作之前展示项目。",
     "photo.aluminium": "铝",
     "photo.beech": "山毛榉",
     "photo.best": "精细（最慢）",

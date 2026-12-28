@@ -43,6 +43,9 @@ pub struct CutList {
     pub stock: Vec<CutStock>,
     /// How much edge tape all the parts take, without any waste.
     pub edging_mm: f64,
+    /// What is bought and not cut: standard parts (hinges, slides, screws) and purchased ones, each
+    /// once with its count.
+    pub hardware: Vec<CutHardware>,
     /// Bodies left out: too thick for a sheet, or with no volume.
     pub left_out: Vec<String>,
     /// In the warn parameter-check mode: what the call's parameters got wrong.
@@ -66,6 +69,13 @@ pub struct CutPart {
     pub rectangular: bool,
     /// How many of its two long and of its two short sides take edge tape.
     pub edging: [u8; 2],
+}
+
+/// A bought part, as many times as the design places it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, JsonSchema)]
+pub struct CutHardware {
+    pub name: String,
+    pub count: usize,
 }
 
 /// The sheets of one material and thickness.

@@ -213,6 +213,14 @@ pub fn insert_params(lib: &[Family], k: &Pt, holes: &[Sel]) -> Result<Value, Str
     }
     if !k.name.trim().is_empty() {
         p["name"] = json!(k.name.trim());
+    } else if solidcraft_ui_text::language() != "en" && solidcraft_engine::is_furniture_part(&f.id) {
+        // Furniture hardware has no standard to be known by: the list to buy names it in the
+        // person's own language.
+        let size = p["size"].as_str().unwrap_or_default();
+        p["name"] = json!(match p["length"].as_f64() {
+            Some(length) => format!("{} {size}x{length}", family_name(f)),
+            None => format!("{} {size}", family_name(f)),
+        });
     }
     Ok(p)
 }
@@ -472,6 +480,7 @@ fn dimension_label(key: &str) -> Option<&'static str> {
         "barrel_diameter" => "parts.dimension.barrel_diameter",
         "bore" => "parts.dimension.bore",
         "boundary" => "parts.dimension.boundary",
+        "cup_depth" => "parts.dimension.cup_depth",
         "crown_radius" => "parts.dimension.crown_radius",
         "d" => "parts.dimension.d",
         "dog_diameter" => "parts.dimension.dog_diameter",
@@ -482,14 +491,17 @@ fn dimension_label(key: &str) -> Option<&'static str> {
         "head_diameter" => "parts.dimension.head_diameter",
         "head_height" => "parts.dimension.head_height",
         "height" => "parts.dimension.height",
+        "hole_spacing" => "parts.dimension.hole_spacing",
         "id_chamfer" => "parts.dimension.id_chamfer",
         "inner" => "parts.dimension.inner",
         "lengths" => "parts.dimension.lengths",
         "max_round_length" => "parts.dimension.max_round_length",
         "od_chamfer" => "parts.dimension.od_chamfer",
         "outer" => "parts.dimension.outer",
+        "overlay" => "parts.dimension.overlay",
         "pitch" => "parts.dimension.pitch",
         "point_flat_diameter" => "parts.dimension.point_flat_diameter",
+        "projection" => "parts.dimension.projection",
         "recess" => "parts.dimension.recess",
         "recess_depth" => "parts.dimension.recess_depth",
         "shoulder" => "parts.dimension.shoulder",

@@ -13,7 +13,7 @@ use solidcraft_feature_fabrication::sheet_cut::{self, Piece, Stock};
 
 use super::CommandSpec;
 use crate::params::bad;
-use crate::schema::cut_list::{CutList, CutListParams, CutPart, CutPlace, CutSheet, CutStock};
+use crate::schema::cut_list::{CutHardware, CutList, CutListParams, CutPart, CutPlace, CutSheet, CutStock};
 use crate::schema::{TypedContract, output_schema_for};
 use crate::{Result, Session};
 
@@ -43,7 +43,7 @@ pub static COMMANDS: &[CommandSpec] = &[CommandSpec::new(COMMAND, "Cut List", cr
         "sheet_length?: mm (default 2750); sheet_width?: mm (default 1850); kerf?: a saw cut's width in mm (default 4); trim?: mm taken off each side \
          of a new sheet (default 10); turn?: bool, parts may lie across the grain (default false); edging?: {part: [long sides 0-2, short sides 0-2]} with \
          edge tape. What is left out comes from the design's com.yby.cut_list property (document.metadata.set), else the default → parts: [{name, count, \
-         length, width, thickness, material, rectangular, edging}] (every body at most 60 mm thick, purchased and reference parts left out), stock: \
+         length, width, thickness, material, rectangular, edging}] (every body at most 60 mm thick, standard, purchased and reference parts left out), hardware: [{name, count}] (the standard and purchased parts), stock: \
          [{material, thickness, sheets: [{used, parts: [{part, x, y, length, width, turned}]}], too_large}], edging_mm, left_out",
     )];
 
@@ -80,7 +80,7 @@ fn cut_list(s: &mut Session, p: &Value) -> Result<Value> {
     if edging.values().flatten().any(|sides| *sides > 2) {
         return Err(bad(COMMAND, "`edging` is how many long and short sides take tape, 0 to 2 of each"));
     }
-    let (mut parts, left_out) = parts(s, &edging)?;
+    let (mut parts, hardware, left_out) = parts(s, &edging)?;
     let key = |part: &CutPart| (part.material.clone(), (part.thickness * STEPS).round() as i64);
     parts.sort_by(|a, b| key(a).cmp(&key(b)).then(b.length.total_cmp(&a.length)).then(b.width.total_cmp(&a.width)).then(a.name.cmp(&b.name)));
     let mut groups: Vec<Vec<&CutPart>> = Vec::new();
@@ -102,6 +102,7 @@ fn cut_list(s: &mut Session, p: &Value) -> Result<Value> {
         edging_mm: rounded(edging_mm),
         stock: stocks,
         parts,
+        hardware,
         left_out,
         param_warnings: Vec::new(),
     };
@@ -109,8 +110,9 @@ fn cut_list(s: &mut Session, p: &Value) -> Result<Value> {
 }
 
 /// Every body the design places, measured where it was made so that a turned placement keeps its
-/// size, and the names of the ones that are no sheet part.
-fn parts(s: &Session, edging: &BTreeMap<String, [u8; 2]>) -> Result<(Vec<CutPart>, Vec<String>)> {
+/// size, the bought parts by their components' names, and the names of the ones that are no sheet
+/// part.
+fn parts(s: &Session, edging: &BTreeMap<String, [u8; 2]>) -> Result<(Vec<CutPart>, Vec<CutHardware>, Vec<String>)> {
     let world = s.world_state()?;
     let mut counts: HashMap<&str, usize> = HashMap::new();
     for body in &world.bodies {
@@ -118,6 +120,7 @@ fn parts(s: &Session, edging: &BTreeMap<String, [u8; 2]>) -> Result<(Vec<CutPart
         *count = count.saturating_add(1);
     }
     let state = s.model.state();
+    let mut hardware: BTreeMap<String, usize> = BTreeMap::new();
     let bodies: Vec<_> = state
         .bodies
         .iter()
@@ -125,8 +128,15 @@ fn parts(s: &Session, edging: &BTreeMap<String, [u8; 2]>) -> Result<(Vec<CutPart
             let count = *counts.get(body.name.as_str())?;
             let id = s.doc.body_component(&body.name, body.feature);
             let component = s.doc.components.iter().find(|c| c.id == id);
-            let bought = component.is_some_and(|c| matches!(c.metadata.bom_type(), BomType::Purchased | BomType::Reference));
-            (!bought).then_some((body, count, component))
+            match component.map(|c| (c, c.metadata.bom_type())) {
+                Some((_, BomType::Reference)) => None,
+                Some((c, kind)) if kind == BomType::Purchased || s.doc.parts.contains_key(&c.id) => {
+                    let sum = hardware.entry(c.name.clone()).or_default();
+                    *sum = sum.saturating_add(count);
+                    None
+                }
+                _ => Some((body, count, component)),
+            }
         })
         .collect();
     let measured = solidcraft_kernel::map_on_threads(&bodies, 16, |(body, ..)| super::inspect::measure_body(body, Some(&state)).ok());
@@ -156,7 +166,7 @@ fn parts(s: &Session, edging: &BTreeMap<String, [u8; 2]>) -> Result<(Vec<CutPart
             edging: edging.get(&body.name).copied().unwrap_or_default(),
         });
     }
-    Ok((parts, left_out))
+    Ok((parts, hardware.into_iter().map(|(name, count)| CutHardware { name, count }).collect(), left_out))
 }
 
 /// The sheets one material and thickness takes.
@@ -244,10 +254,59 @@ mod tests {
         let list = s.execute("assembly.cut_list", &json!({})).unwrap();
         assert_eq!(list["parts"].as_array().unwrap().len(), 9, "{list}");
         assert_eq!(list["left_out"], json!([]));
+        assert_eq!(list["hardware"], json!([{"name": "Puxadores", "count": 2}, {"name": "Pés", "count": 4}]));
         assert!(list["parts"].as_array().unwrap().iter().all(|part| part["rectangular"] == true && part["material"] == "MDF"));
         let stock: Vec<_> =
             list["stock"].as_array().unwrap().iter().map(|k| (k["thickness"].as_f64().unwrap(), k["sheets"].as_array().unwrap().len())).collect();
         assert_eq!(stock, [(6.0, 1), (15.0, 1)], "{list}");
+    }
+
+    /// The model furniture opens with every board on the list, none too large for a sheet or left
+    /// out, and the hardware counted; it keeps so with other measures, and no part runs into another.
+    #[test]
+    fn the_model_furniture_is_ready_to_cut_and_follows_its_measures() {
+        let boards = |list: &Value| list["parts"].as_array().unwrap().iter().map(|part| part["count"].as_u64().unwrap()).sum::<u64>();
+        let bought = |list: &Value| -> Vec<(String, u64)> {
+            list["hardware"].as_array().unwrap().iter().map(|h| (h["name"].as_str().unwrap().to_owned(), h["count"].as_u64().unwrap())).collect()
+        };
+        let named = |rows: &[(&str, u64)]| -> Vec<(String, u64)> { rows.iter().map(|(name, count)| ((*name).to_owned(), *count)).collect() };
+        for (sample, change, before, after) in [
+            (
+                "Wall Cabinet",
+                [("largura", "1000 mm"), ("altura", "700 mm")],
+                (9, vec![("Dobradiça 35 mm", 4), ("Puxador", 2)]),
+                (9, vec![("Dobradiça 35 mm", 4), ("Puxador", 2)]),
+            ),
+            (
+                "Drawer Unit",
+                [("gavetas", "3"), ("largura", "600 mm")],
+                (29, vec![("Corrediça telescópica", 8), ("Puxador", 4), ("Pé", 4)]),
+                (23, vec![("Corrediça telescópica", 6), ("Puxador", 3), ("Pé", 4)]),
+            ),
+            (
+                "Wardrobe",
+                [("prateleiras", "3"), ("dobradicas", "5")],
+                (14, vec![("Cabideiro", 1), ("Dobradiça 35 mm", 8), ("Puxador", 2)]),
+                (13, vec![("Cabideiro", 1), ("Dobradiça 35 mm", 10), ("Puxador", 2)]),
+            ),
+        ] {
+            let model = crate::sample::samples().into_iter().find(|s| s.name == sample).unwrap();
+            let mut s = Session::default();
+            s.run_script(&(model.script)()).unwrap();
+            for (at, (count, hardware)) in [before, after].into_iter().enumerate() {
+                if at == 1 {
+                    for (name, expression) in change {
+                        s.execute("parameters.change", &json!({"name": name, "expression": expression})).unwrap();
+                    }
+                }
+                let list = s.execute("assembly.cut_list", &json!({})).unwrap();
+                assert_eq!((boards(&list), bought(&list)), (count, named(&hardware)), "{sample}: {list}");
+                assert_eq!(list["left_out"], json!([]), "{sample}");
+                assert!(list["stock"].as_array().unwrap().iter().all(|stock| stock["too_large"] == json!([])), "{sample}: {list}");
+                assert!(list["parts"].as_array().unwrap().iter().all(|part| part["material"] == "MDF"), "{sample}: {list}");
+                assert_eq!(s.execute("inspect.interference", &json!({})).unwrap()["count"], 0, "{sample}");
+            }
+        }
     }
 
     #[test]

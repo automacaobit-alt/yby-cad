@@ -217,13 +217,13 @@ fn save_sample(app: &mut SolveApp, k: &mut Ap) {
     };
     let look = solidcraft_engine::doc::appearance::Look { name: name.clone(), color: k.color, opacity: k.opacity, pbr: k.pbr, origin: None };
     let mine = &mut app.preferences.my_looks;
-    match mine.iter_mut().find(|l| l.name == name) {
-        Some(kept) => *kept = look,
-        None if mine.len() < MOST_SAMPLES => mine.push(look),
-        None => {
-            k.note = Some(tr!(app, "samples.full").to_owned());
-            return;
-        }
+    if let Some(kept) = mine.iter_mut().find(|l| l.name == name) {
+        *kept = look;
+    } else if mine.len() < MOST_SAMPLES {
+        mine.push(look);
+    } else {
+        k.note = Some(tr!(app, "samples.full").to_owned());
+        return;
     }
     detach_preset(k);
     k.look = Some(name);
