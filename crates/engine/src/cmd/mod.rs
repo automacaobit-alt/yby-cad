@@ -82,6 +82,7 @@ mod component_clone_assembly;
 mod construct;
 mod construct_auto;
 mod control_net;
+pub mod cut_list;
 pub(crate) mod delete;
 pub(crate) mod diagnostics;
 mod dogbone;
@@ -1046,6 +1047,7 @@ fn gather_command_specs() -> Vec<&'static CommandSpec> {
     v.extend(pulleys::COMMANDS.iter());
     v.extend(shaft_spline::COMMANDS.iter());
     v.extend(bom::COMMANDS.iter());
+    v.extend(cut_list::COMMANDS.iter());
     v.extend(assembly_stability::COMMANDS.iter());
     v.extend(mass_properties::COMMANDS.iter());
     v.extend(browser::COMMANDS.iter());

@@ -12,6 +12,7 @@ pub mod machinability_body;
 pub mod ops;
 pub mod overhang;
 pub mod plate_contact;
+pub mod sheet_cut;
 pub mod tab_slot;
 pub mod tab_slot_body;
 
