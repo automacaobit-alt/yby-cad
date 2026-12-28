@@ -349,6 +349,8 @@ jobs:
     if: inputs.tarefa == 'navegador'
     runs-on: ubuntu-24.04
     timeout-minutes: 350
+    outputs:
+      entregue: ${{ steps.entregar.outcome }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Abrir espaco e memoria
@@ -379,6 +381,7 @@ jobs:
       - name: Mostrar os tamanhos
         run: du -sh dist/web && find dist/web -name '*.wasm' -exec ls -l {} + && find dist/web -name '*_bg.wasm' -exec sh -c 'gzip -c "$1" | wc -c' _ {} \;
       - name: Entregar a versao de navegador
+        id: entregar
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: YBY-CAD-navegador
@@ -445,7 +448,7 @@ jobs:
   android:
     name: Aplicativo (Android)
     needs: navegador
-    if: ${{ !cancelled() && (needs.navegador.result == 'success' || inputs.tarefa == 'android') }}
+    if: ${{ !cancelled() && (needs.navegador.outputs.entregue == 'success' || inputs.tarefa == 'android') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     permissions:
