@@ -72,6 +72,8 @@ pub struct HomeState {
     /// The Start page's recovery banner was closed (×): hidden until the next launch, while
     /// Recover still lists the designs.
     pub recovery_banner_hidden: bool,
+    /// More was chosen on a small Start page: it shows every New tile until the next launch.
+    all_tiles: bool,
     thumbs: HashMap<String, Option<PreviewTextures>>,
     /// Keys whose picture could not be made (an empty or unreadable design). Terminal: the card
     /// shows a placeholder instead of spinning forever. Cleared when the design is opened or saved
@@ -846,6 +848,8 @@ enum FileAction {
     DiscardAllRecovery,
     /// Close the recovery banner until the next launch; the designs stay recoverable.
     HideRecoveryBanner,
+    /// Show the New tiles a small page leaves out.
+    AllTiles,
     /// The recent design at this index in `HomeState::recent`.
     OpenRecent(usize),
     ForgetRecent(usize),
@@ -928,6 +932,7 @@ pub fn show(app: &mut SolveApp, ui: &mut egui::Ui) {
             want(&mut app.home, path);
         }
     }
+    let few_tiles = !app.home.all_tiles && crate::yby::small_page(app, ui.available_size_before_wrap());
     let page = start_page::Page {
         id: "home",
         name: tr!(app, "ui.start_page").into(),
@@ -955,7 +960,7 @@ pub fn show(app: &mut SolveApp, ui: &mut egui::Ui) {
             .into(),
         error: app.status.as_ref().filter(|(_, _, error)| *error).map(|(message, _, _)| message.as_str().into()),
         body: match app.home.section {
-            Section::Start => start_page::Body::Start(Box::new(start_body(app))),
+            Section::Start => start_page::Body::Start(Box::new(start_body(app, few_tiles))),
             Section::Recovery => start_page::Body::Reviews(recovery_body(app)),
             Section::Export => start_page::Body::Tiles(export_tiles(app)),
         },
@@ -1026,7 +1031,8 @@ fn rail(app: &SolveApp) -> Vec<start_page::RailItem<'_, FileAction>> {
     rail
 }
 
-fn start_body(app: &SolveApp) -> start_page::Start<'_, FileAction> {
+/// The Start section. With `few_tiles`: New and Open, and More for the other tiles.
+fn start_body(app: &SolveApp, few_tiles: bool) -> start_page::Start<'_, FileAction> {
     let banner = app.recoverable.first().filter(|_| !app.home.recovery_banner_hidden).map(|entry| {
         let filename = entry
             .path
@@ -1052,7 +1058,7 @@ fn start_body(app: &SolveApp) -> start_page::Start<'_, FileAction> {
     });
     let shortcut = if cfg!(target_os = "macos") { "⌘O" } else { "Ctrl+O" };
     let open_hint = tr!("home.open_hint", shortcut = shortcut);
-    let tiles = [
+    let mut tiles = vec![
         // A Unified design: everything in one .sc, as ever, first.
         ("home:new_mm", "new", tr!(app, "home.new_mm"), start_page::Label::from(tr!(app, "home.new_unified_hint")), true, FileAction::New("mm")),
         ("home:new_inches", "new", tr!(app, "home.new_inches"), tr!(app, "home.new_unified_inches_hint").into(), false, FileAction::New("in")),
@@ -1069,17 +1075,22 @@ fn start_body(app: &SolveApp) -> start_page::Start<'_, FileAction> {
         ),
         ("home:open_tile", "open", tr!(app, "home.open"), open_hint.into(), false, FileAction::Open),
         ("home:import", "import", tr!(app, "home.import"), tr!(app, "home.import_hint").into(), false, FileAction::Import),
-    ]
-    .into_iter()
-    .map(|(id, icon, title, hint, primary, chosen)| start_page::Tile {
-        id: id.into(),
-        icon: start_page::Icon::Kit(icon),
-        title: title.into(),
-        hint,
-        primary,
-        chosen,
-    })
-    .collect();
+    ];
+    if few_tiles {
+        tiles.retain(|(id, ..)| ["home:new_mm", "home:open_tile"].contains(id));
+        tiles.push(("home:more", "dots", tr!(app, "ui.app_bar_more"), tr!(app, "home.more_hint").into(), false, FileAction::AllTiles));
+    }
+    let tiles = tiles
+        .into_iter()
+        .map(|(id, icon, title, hint, primary, chosen)| start_page::Tile {
+            id: id.into(),
+            icon: start_page::Icon::Kit(icon),
+            title: title.into(),
+            hint,
+            primary,
+            chosen,
+        })
+        .collect();
     let recent = app.home.recent.iter().enumerate().map(|(index, path)| recent_entry(app, index, path)).collect();
     // The model parts, which open with their guide, come first.
     let (mut order, plain): (Vec<_>, Vec<_>) = solidcraft_engine::sample::samples().into_iter().enumerate().partition(|(_, sample)| sample.guided);
@@ -1381,6 +1392,7 @@ fn dispatch(app: &mut SolveApp, ctx: &egui::Context, action: FileAction) {
         }
         FileAction::DiscardAllRecovery => app.recovery_discard_all = true,
         FileAction::HideRecoveryBanner => app.home.recovery_banner_hidden = true,
+        FileAction::AllTiles => app.home.all_tiles = true,
         FileAction::OpenRecent(index) => {
             if let Some(path) = app.home.recent.get(index).cloned() {
                 open_recent(app, &path);
@@ -2422,6 +2434,30 @@ mod tests {
             h.frames(2);
             assert!(crate::scenario::handle_at("home:settings").is_some(), "all File actions remain available through the narrow menu");
         }
+    }
+
+    /// YBY CAD's Start page on a phone, held either way: New, Open and More, which shows the rest.
+    #[test]
+    fn on_a_small_screen_the_start_page_keeps_new_and_open_and_more_shows_the_rest() {
+        for (width, height) in [(420, 800), (880, 400)] {
+            let mut h = crate::scenario::Harness::new();
+            crate::yby::start(&mut h.app);
+            h.call("ui.resize", serde_json::json!({"width": width, "height": height}));
+            h.app.home.show(0);
+            h.frames(4);
+            let shown = |id: &str| crate::scenario::rect_of(id).is_some();
+            assert!(shown("home:new_mm") && shown("home:open_tile") && shown("home:more"), "{width}");
+            assert!(!shown("home:new_part") && !shown("home:import"), "{width}");
+            click_file(&mut h, "home:more");
+            assert!(h.app.home.open);
+            assert!(shown("home:new_part") && shown("home:import") && !shown("home:more"), "{width}");
+        }
+        let mut h = crate::scenario::Harness::new();
+        crate::yby::start(&mut h.app);
+        h.call("ui.resize", serde_json::json!({"width": 1400, "height": 900}));
+        h.app.home.show(0);
+        h.frames(4);
+        assert!(crate::scenario::rect_of("home:import").is_some() && crate::scenario::rect_of("home:more").is_none(), "a PC's page has them all");
     }
 
     #[test]

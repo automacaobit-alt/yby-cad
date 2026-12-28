@@ -3132,6 +3132,23 @@ fn app_bar_overflow_follows_bar_order_and_quick_buttons_leave_from_the_end() {
     }
 }
 
+/// On a phone's narrow bar Redo goes to the More menu before Undo.
+#[test]
+fn undo_stays_on_a_bar_with_room_for_one_of_undo_and_redo() {
+    use crate::app_bar_layout::application::spec_with_items;
+    let defaults = crate::app_bar_items::Layout::default_for([]);
+    let mut one = 0;
+    for width in 200..=600 {
+        let spec = spec_with_items((width as f32, 0.0, 0.0), measured_bar(), &defaults, &["save", "undo", "redo"], &[], &["donate", "discord"]);
+        let placed = layout(&spec);
+        let shown = |id: &str| placed.placements[index_of(&spec, id)].is_some();
+        let (undo, redo) = (shown("action:1"), shown("action:2"));
+        assert!(undo || !redo, "{width}: Redo without Undo");
+        one += usize::from(undo && !redo);
+    }
+    assert!(one > 0, "some width has room for only one of them");
+}
+
 #[test]
 fn app_bar_more_menu_returns_the_original_action_and_closes() {
     let rig = BarRig::new(250.0);

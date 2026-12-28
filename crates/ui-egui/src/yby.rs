@@ -58,6 +58,9 @@ const SCALE: f32 = 1.15;
 /// The logo's orange, as the hue and vividness of the light and dark themes' accent.
 const ACCENT: (f32, f32) = (55.0, 85.0);
 
+/// A page lower than this, as on a phone held sideways, has little room for tiles.
+const LOW_PAGE: f32 = 480.0;
+
 /// The command of the title bar's Browser button.
 const BROWSER: &str = "view.browser";
 
@@ -102,6 +105,11 @@ pub fn start_touch(app: &mut SolveApp) {
     app.preferences.touchscreen_navigation = true;
     // Not a change the person made.
     app.touch_nav_seen = Some(true);
+}
+
+/// Whether the Start page, `size` large, shows only its main tiles: on a phone, held either way.
+pub fn small_page(app: &SolveApp, size: egui::Vec2) -> bool {
+    app.preferences.yby_screen > 0 && (crate::start_page::is_narrow(size.x) || size.y < LOW_PAGE)
 }
 
 /// The tools, the Browser and the history out of the way until they are asked for, with larger

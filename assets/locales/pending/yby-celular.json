@@ -1,0 +1,23 @@
+{
+  "ar": {
+    "home.more_hint": "استيراد، بوصات، قطعة، تجميع أو رسم"
+  },
+  "en": {
+    "home.more_hint": "Import, inches, part, assembly or drawing"
+  },
+  "he": {
+    "home.more_hint": "ייבוא, אינצ׳ים, חלק, הרכבה או שרטוט"
+  },
+  "ja": {
+    "home.more_hint": "インポート、インチ、部品、アセンブリ、図面"
+  },
+  "pt-BR": {
+    "home.more_hint": "Importar, polegadas, peça, montagem ou desenho técnico"
+  },
+  "vi": {
+    "home.more_hint": "Nhập, inch, chi tiết, cụm lắp ráp hoặc bản vẽ"
+  },
+  "zh": {
+    "home.more_hint": "导入、英寸、零件、装配体或工程图"
+  }
+}

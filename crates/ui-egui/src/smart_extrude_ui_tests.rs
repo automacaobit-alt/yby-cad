@@ -404,6 +404,52 @@ fn in_creative_mode_a_second_finger_leaves_the_pull() {
     assert!((bounds_z(&h).1 - 10.0).abs() < 1e-6, "{:?}", bounds_z(&h));
 }
 
+/// With a tool's window open a finger turns the view from the model and from empty space, and
+/// drags the window's own arrow; the window stays open.
+#[test]
+fn in_creative_mode_a_finger_turns_the_view_with_a_tool_window_open_and_drags_its_arrow() {
+    use egui::TouchPhase::{End, Move, Start};
+    let distance = |h: &Harness| match h.app.dialog.as_ref().map(|d| &d.kind) {
+        Some(crate::dialogs::Kind::Extrude { distance, .. }) => distance.clone(),
+        _ => panic!("the Extrude window is open"),
+    };
+    let (mut h, face, _) = touch_box();
+    h.step(&json!({"click":{"world":[10,10,10]}})).unwrap();
+    h.app.start("solid.press_pull");
+    h.settle();
+    h.frames(3);
+    let before = distance(&h);
+    // Along the face, which the arrow stands on: from beside the arrow.
+    let from = face + egui::vec2(-40.0, 10.0);
+    let view = h.app.cam;
+    finger_to(&mut h, from, from + egui::vec2(-60.0, 30.0));
+    lift(&mut h, from + egui::vec2(-60.0, 30.0));
+    assert_ne!(h.app.cam, view, "the view turned");
+    assert_eq!(distance(&h), before, "and the window kept its distance");
+    assert!((bounds_z(&h).1 - 10.0).abs() < 1e-6, "nothing was applied: {:?}", bounds_z(&h));
+
+    let view = h.app.cam;
+    let arrow = crate::scenario::handle_at("arrow").expect("the Extrude arrow");
+    let proj = crate::viewport::projection(&h.app, h.app.viewport.rect.unwrap());
+    let along = proj.to_screen(Vec3::new(10.0, 10.0, 20.0)).unwrap() - proj.to_screen(Vec3::new(10.0, 10.0, 10.0)).unwrap();
+    let to = arrow + along * 0.8;
+    finger_to(&mut h, arrow, to);
+    assert_eq!(h.app.cam, view, "the arrow has the finger");
+    let dragged = distance(&h);
+    assert_ne!(dragged, before, "the arrow follows the finger");
+    // A second finger moves the view and leaves the arrow where it is.
+    let other = to + egui::vec2(150.0, 40.0);
+    h.frame_with(vec![finger(2, Start, other)]);
+    h.frames(2);
+    let by = egui::vec2(30.0, 25.0);
+    h.frame_with(vec![egui::Event::PointerMoved(to + by), finger(1, Move, to + by), finger(2, Move, other + by)]);
+    assert_eq!(distance(&h), dragged, "the arrow was let go");
+    assert_ne!(h.app.cam.target, view.target, "two fingers move the view");
+    h.frame_with(vec![finger(2, End, other + by)]);
+    lift(&mut h, to + by);
+    assert_eq!(distance(&h), dragged);
+}
+
 /// With a pen in use the pen pulls, and a finger on a face turns the view.
 #[test]
 fn with_a_pen_a_finger_on_a_face_turns_the_view() {

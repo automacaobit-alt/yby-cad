@@ -162,7 +162,7 @@ pub fn show<A>(ui: &mut egui::Ui, page: Page<'_, A>) -> Option<A> {
         ui.add_enabled_ui(interactive, |ui| {
             let full = ui.available_rect_before_wrap();
             solidcraft_ui_registry::publish_rect(&format!("{id}:page"), full);
-            let narrow = full.width() < t.file_nav_width + FileView::tile_min_width() + t.file_content_inset_x * 2.0;
+            let narrow = is_narrow(full.width());
             let navigation_id = format!("{id}_navigation");
             if narrow {
                 FileView::navigation(ui, |ui| {
@@ -207,6 +207,12 @@ pub fn show<A>(ui: &mut egui::Ui, page: Page<'_, A>) -> Option<A> {
         chosen = Some(back.chosen);
     }
     chosen
+}
+
+/// Whether a page this wide has its rail in a menu above the body, as on a phone.
+pub fn is_narrow(width: f32) -> bool {
+    let t = Tokens::get();
+    width < t.file_nav_width + FileView::tile_min_width() + t.file_content_inset_x * 2.0
 }
 
 fn navigation<A>(ui: &mut egui::Ui, id: &str, back: Option<Back<'_, A>>, rail: Vec<RailItem<'_, A>>, escape: bool, chosen: &mut Option<A>) {

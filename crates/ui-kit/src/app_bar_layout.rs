@@ -431,7 +431,9 @@ pub mod application {
         slots.push(Item::new("home", Zone::Start, &[ICON_WIDTH], 85));
         slots.push(Item::new("file", Zone::Start, &[clean(m.file).max(ICON_WIDTH)], 255).never_overflow());
         for (i, wide) in m.actions.iter().take(action_count).enumerate() {
-            slots.push(Item::new(&format!("action:{i}"), Zone::Start, &[ICON_WIDTH], if *wide { 80 } else { 90 }));
+            // Of Undo and Redo, the last gives way first.
+            let priority = if *wide { 84_u8.saturating_sub(i.min(4) as u8) } else { 90 };
+            slots.push(Item::new(&format!("action:{i}"), Zone::Start, &[ICON_WIDTH], priority));
         }
         for i in 0..quick_count {
             slots.push(Item::new(&format!("quick:{i}"), Zone::Start, &[ICON_WIDTH], 70_u8.saturating_sub(i as u8)));

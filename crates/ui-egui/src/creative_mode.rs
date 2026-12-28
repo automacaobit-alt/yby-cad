@@ -16,8 +16,8 @@
 //!   shows on it, and releasing a triad drag applies the move ([`crate::auto_tool`], which also
 //!   opens the tool two picks together stand for).
 //! - On a touchscreen without a pen, a finger works on what it lands on as the mouse does, and
-//!   turns the view from anywhere else ([`finger_works`]). A second finger leaves the pull for
-//!   moving and zooming the view.
+//!   turns the view from anywhere else ([`finger_works`]), also while a tool's window is open. A
+//!   second finger leaves the pull for moving and zooming the view.
 //! - A click on empty space finishes the open window, as OK does
 //!   (`dialogs::finish_on_empty_click`).
 
@@ -81,11 +81,6 @@ pub(crate) fn finger_works(app: &mut SolveApp, rect: egui::Rect, from: egui::Pos
     }
     // The edge first, as for the mouse: it wins over the face beside it.
     crate::drag_fillet::takes(app, &proj, from, to) || crate::drag_extrude::takes(app, &proj, from, to)
-}
-
-/// A pull of a face or an edge is under way.
-pub(crate) fn pulling(app: &SolveApp) -> bool {
-    crate::drag_extrude::started(app) || crate::drag_fillet::started(app)
 }
 
 /// Leave the pull under way, with the model as it was before it.
