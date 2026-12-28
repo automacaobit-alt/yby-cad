@@ -157,6 +157,7 @@ fn command_dialogs_shrink_to_their_content_within_limits() {
         h.app.sketch_report = None;
         h.app.design_report = None;
         h.app.cut_list = None;
+        h.app.photo = None;
         h.app.bom = None;
         // Properties (Inspect → Measure) opens the Properties card.
         h.app.menu.props = None;

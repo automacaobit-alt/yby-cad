@@ -29,7 +29,7 @@ pub(super) fn transform(frame: PlanarFrame, m: &solidcraft_doc::Mat, command: &s
     Ok(result)
 }
 
-fn source(id: &str, command: &str) -> Result<BuiltinSurfaceSource> {
+pub(super) fn source(id: &str, command: &str) -> Result<BuiltinSurfaceSource> {
     let item = super::library::item("surface_manifest", id, command)?;
     let digest =
         |role: &str| -> Result<HdrId> { serde_json::from_value(item["maps"][role]["sha256"].clone()).map_err(|e| bad(command, e.to_string())) };

@@ -2499,7 +2499,7 @@ fn follow_batch_view(view: &mut ViewState, queue: solidcraft_engine::render_jobs
     }
 }
 
-fn captured_image_limits(request: &solidcraft_engine::render::job::ImageRequest) -> RenderLimits {
+pub(crate) fn captured_image_limits(request: &solidcraft_engine::render::job::ImageRequest) -> RenderLimits {
     if request.integrator == Integrator::Raytrace {
         request.cpu_budget().image_limits(request.raytrace.as_ref().is_some_and(|o| o.progressive.is_some()))
     } else {
@@ -2524,7 +2524,7 @@ fn decode_image(png: &[u8], width: u32, height: u32) -> Result<egui::ColorImage,
     decode_render_image(png, width, height, RenderLimits::default(), 8192)
 }
 
-fn decode_render_image(png: &[u8], width: u32, height: u32, budget: RenderLimits, max_texture_side: usize) -> Result<egui::ColorImage, String> {
+pub(crate) fn decode_render_image(png: &[u8], width: u32, height: u32, budget: RenderLimits, max_texture_side: usize) -> Result<egui::ColorImage, String> {
     decode_render_image_filtered(png, width, height, budget, max_texture_side, image::imageops::FilterType::Triangle)
 }
 

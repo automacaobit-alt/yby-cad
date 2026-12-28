@@ -31,6 +31,7 @@ mod library;
 mod library_data;
 mod lights;
 mod optical_bindings;
+mod photo;
 mod physical_library;
 mod resources;
 mod shots;
@@ -63,6 +64,12 @@ pub(super) fn bound_bodies(s: &Session, cmd: &str) -> Result<std::collections::B
 }
 
 pub static COMMANDS: &[CommandSpec] = &[
+    CommandSpec::new(photo::COMMAND, "Realistic Photo", crate::checked!("appearance.photo", photo::prepare))
+        .at("SOLID", "INSPECT")
+        .icon("camera")
+        .contract(&photo::CONTRACT)
+        .output(crate::schema::output_schema_for::<crate::schema::render_photo::PhotoReady>)
+        .params("finish?: own (default), oak, walnut, beech, birch, mdf, white_paint, black_paint, brushed_steel, aluminium, white_plastic or black_plastic; scene?: studio (default), workshop, daylight or dark; quality?: draft 640x480 (default), good 1024x768 or best 1600x1200; bodies?: names the finish is given to (default the boards, else every body); camera?: as render.camera.get gives it (default the present view); whole?: frame the whole design (default true). Saves the render setup Photo in one undo step -> {setup, width, height, finished, left_out}; render.start {\"setup\": \"Photo\"} then takes the picture, render.status follows it and render.export saves it. Shapes, colours and materials stay as they are."),
     CommandSpec::new("render.surface.import", "Import Surface Maps", crate::checked!("render.surface.import", surface_resources::import))
         .icon("appearance")
         .contract(&surface_resources::IMPORT_CONTRACT)

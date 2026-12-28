@@ -120,7 +120,7 @@ jobs:
         if: inputs.testes != 'toda a interface'
         run: >-
           cargo nextest run $PACOTES --cargo-profile ci --locked --build-jobs 1 --profile ci --no-fail-fast
-          -E 'default() & test(/cut_list|toolbar::|command_help|creative|yby|auto_tool|transform_face|blend_arrow|smart_extrude|drag_extrude|drag_fillet|step_guide|home::|timeline::|i18n|dialogs_move|prefs::|actions::/)'
+          -E 'default() & test(/cut_list|photo|toolbar::|command_help|creative|yby|auto_tool|transform_face|blend_arrow|smart_extrude|drag_extrude|drag_fillet|step_guide|home::|timeline::|i18n|dialogs_move|prefs::|actions::/)'
 
   # Leitura e escrita de arquivos: os pacotes que gravam STEP, STL, OBJ, 3MF, GLB, IGES e os projetos.
   # So o calculo da simulacao: compila pouco e responde em minutos.
@@ -184,12 +184,12 @@ jobs:
               test(/step|iges|export|stl|obj|threemf|3mf|glb|urdf|sdf|mjcf|pdf|native_cad|cmd::file|provenance|frame_cope/)
           - nome: motor, com exportar, desenho tecnico e movimento
             trabalhos: 1
-            pacotes: -p solidcraft-doc -p solidcraft-dynamics -p solidcraft-engine -p solidcraft-feature-fabrication --lib
+            pacotes: -p solidcraft-doc -p solidcraft-dynamics -p solidcraft-engine -p solidcraft-feature-fabrication --lib --features solidcraft-engine/bundled-render-library
             filtro: >-
               (package(solidcraft-engine) &
               test(/step|iges|export|stl|obj|threemf|3mf|glb|urdf|sdf|mjcf|pdf|native_cad|cmd::file|provenance|frame_cope/)) |
               test(/drawing|title_block|drafting/) |
-              test(/motion|joint|contact|assembl|ribbon|script_api|schema|registry|control_pending|cut_list|sheet_cut|sample/) |
+              test(/motion|joint|contact|assembl|ribbon|script_api|schema|registry|control_pending|cut_list|photo|sheet_cut|sample/) |
               package(solidcraft-dynamics)
           - nome: janela de abrir
             trabalhos: 2

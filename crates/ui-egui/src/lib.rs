@@ -378,6 +378,7 @@ pub mod pen_offer;
 pub(crate) mod pen_wheel;
 pub mod pencil;
 pub mod personal_sheet_rules;
+pub mod photo;
 pub(crate) mod pick_index;
 pub(crate) mod place_gizmo;
 mod plane_resize;
@@ -1169,6 +1170,8 @@ pub struct SolveApp {
     pub design_report: Option<design_report::DesignReport>,
     /// The Cut List window, when it is open.
     pub cut_list: Option<cut_list::CutListWindow>,
+    /// The Realistic Photo window.
+    pub photo: Option<photo::PhotoWindow>,
     /// The Bill of Materials window, when open.
     pub bom: Option<bom_panel::BomPanel>,
     material_card_review: Option<material_card_review::ReviewWindow>,
@@ -1736,6 +1739,7 @@ impl SolveApp {
             sketch_report: None,
             design_report: None,
             cut_list: None,
+            photo: None,
             bom: None,
             material_card_review: None,
             menu: context_menu::MenuState::default(),
@@ -4269,6 +4273,10 @@ impl SolveApp {
         }
         if id == "assembly.cut_list" {
             cut_list::open(self);
+            return;
+        }
+        if id == "appearance.photo" {
+            photo::open(self);
             return;
         }
         if id == "assembly.bom" {
@@ -7014,6 +7022,7 @@ impl SolveApp {
         sketch_report::show(self, ui.ctx());
         design_report::show(self, ui.ctx());
         cut_list::show(self, ui.ctx());
+        photo::show(self, ui.ctx());
         material_card_review::show(self, ui.ctx());
         recovery_ui::show(self, ui.ctx());
         mesh_units::show(self, ui.ctx());

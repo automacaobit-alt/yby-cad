@@ -328,7 +328,7 @@ pub fn show(app: &mut SolveApp, ctx: &egui::Context) {
     }
 }
 
-fn design_name(app: &SolveApp) -> String {
+pub(crate) fn design_name(app: &SolveApp) -> String {
     let path = app.session.path.as_deref().map(std::path::Path::new);
     path.and_then(|p| p.file_stem()).map_or_else(|| tr!("ui.untitled").to_owned(), |name| name.to_string_lossy().into_owned())
 }

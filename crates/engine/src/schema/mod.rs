@@ -182,6 +182,7 @@ pub mod render_info;
 pub mod render_jobs;
 pub mod render_library;
 pub mod render_lights;
+pub mod render_photo;
 pub mod render_presets;
 pub mod render_settings;
 pub mod render_shots;
