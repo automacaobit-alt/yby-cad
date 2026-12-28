@@ -105,6 +105,11 @@ fn headings() -> [&'static str; 7] {
     ]
 }
 
+/// The headings of a saved file, where nothing else says what the sizes are in.
+fn file_headings() -> Vec<String> {
+    headings().iter().enumerate().map(|(at, head)| if (2..5).contains(&at) { format!("{head} (mm)") } else { (*head).to_owned() }).collect()
+}
+
 /// Every sheet with the stock it is of.
 fn sheets(list: &Value) -> Vec<(&Value, &Value)> {
     rows(list, "stock").iter().flat_map(|stock| rows(stock, "sheets").iter().map(move |sheet| (stock, sheet))).collect()
@@ -348,7 +353,7 @@ fn table_file(list: &Value) -> String {
     };
     // The mark says the file is UTF-8: without it a spreadsheet breaks the accents.
     let mut out = String::from("\u{feff}");
-    out.push_str(&line(headings().map(str::to_owned).to_vec()));
+    out.push_str(&line(file_headings()));
     for part in rows(list, "parts") {
         out.push_str(&line(cells(part).to_vec()));
     }
@@ -376,8 +381,8 @@ fn page(design: &str, list: &Value) -> String {
          section{{break-before:page;margin-top:28px}}svg{{width:100%;max-height:165mm}}</style></head><body><h1>{title}</h1>\n<table><tr>"
     );
     // Writing to a string does not fail.
-    for head in headings() {
-        let _ = write!(out, "<th>{}</th>", escaped(head));
+    for head in file_headings() {
+        let _ = write!(out, "<th>{}</th>", escaped(&head));
     }
     out.push_str("</tr>\n");
     for part in rows(list, "parts") {

@@ -234,6 +234,22 @@ mod tests {
         assert_eq!(s.undo.len(), undo, "it only reads");
     }
 
+    /// The model cabinet goes to the saw as it opens: its boards on one sheet of each thickness,
+    /// its bought handles and feet not on them.
+    #[test]
+    fn the_model_cabinet_is_ready_to_cut() {
+        let sample = crate::sample::samples().into_iter().find(|s| s.name == "Kitchen Cabinet").unwrap();
+        let mut s = Session::default();
+        s.run_script(&(sample.script)()).unwrap();
+        let list = s.execute("assembly.cut_list", &json!({})).unwrap();
+        assert_eq!(list["parts"].as_array().unwrap().len(), 9, "{list}");
+        assert_eq!(list["left_out"], json!([]));
+        assert!(list["parts"].as_array().unwrap().iter().all(|part| part["rectangular"] == true && part["material"] == "MDF"));
+        let stock: Vec<_> =
+            list["stock"].as_array().unwrap().iter().map(|k| (k["thickness"].as_f64().unwrap(), k["sheets"].as_array().unwrap().len())).collect();
+        assert_eq!(stock, [(6.0, 1), (15.0, 1)], "{list}");
+    }
+
     #[test]
     fn the_design_keeps_the_settings_and_a_call_comes_before_them() {
         let mut s = cupboard();

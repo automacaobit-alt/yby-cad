@@ -90,6 +90,12 @@ pub fn samples() -> Vec<Sample> {
             guided: true,
         },
         Sample { name: "Mouse Shell", about: "Hollow shell opened with a honeycomb of cells", script: model!("carcaca_de_mouse.json"), guided: true },
+        Sample {
+            name: "Kitchen Cabinet",
+            about: "Two-door cabinet driven by its measures, ready for the cut list",
+            script: model!("armario_de_cozinha.json"),
+            guided: true,
+        },
     ]
 }
 

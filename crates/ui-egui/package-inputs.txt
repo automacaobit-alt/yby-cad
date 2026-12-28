@@ -15,6 +15,7 @@ assets/samples/exports/10.png
 assets/samples/exports/11.png
 assets/samples/exports/12.png
 assets/samples/exports/13.png
+assets/samples/exports/14.png
 assets/samples/exports/2.png
 assets/samples/exports/3.png
 assets/samples/exports/4.png
