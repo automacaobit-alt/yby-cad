@@ -261,7 +261,10 @@ mod tests {
         assert_eq!(list["parts"][1]["edging"], json!([2, 0]));
         assert!(s.execute("assembly.cut_list", &json!({"edging": {"Shelf": [3, 0]}})).is_err());
         assert!(s.execute("assembly.cut_list", &json!({"sheet_length": -5})).is_err());
+        // Turned, as the design allows, a side fits a short sheet; along the grain it does not.
         let list = s.execute("assembly.cut_list", &json!({"sheet_length": 600})).unwrap();
+        assert_eq!(list["stock"][0]["too_large"], json!([]), "{list}");
+        let list = s.execute("assembly.cut_list", &json!({"sheet_length": 600, "turn": false})).unwrap();
         assert_eq!(list["stock"][0]["too_large"], json!(["Side"]), "{list}");
     }
 }
