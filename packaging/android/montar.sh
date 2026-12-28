@@ -26,9 +26,17 @@ find "$work/classes" -name '*.class' > "$work/compiled"
 "$tools/d8" --release --min-api 28 --lib "$platform/android.jar" --output "$work/dex" "@$work/compiled"
 (cd "$work/dex" && zip -q "$work/base.apk" classes.dex)
 "$tools/zipalign" -f 4 "$work/base.apk" "$work/aligned.apk"
-# A test key, new each time: another build installs only after this one is removed.
-keytool -genkeypair -keystore "$work/key.jks" -storepass android -keypass android -alias teste \
-  -keyalg RSA -keysize 2048 -validity 3650 -dname 'CN=YBY CAD teste'
-"$tools/apksigner" sign --ks "$work/key.jks" --ks-pass pass:android --out "$out" "$work/aligned.apk"
-"$tools/apksigner" verify --verbose "$out"
+if [ -n "${YBY_CHAVE_ANDROID:-}" ]; then
+  # The app's own key (base64 of a PKCS#12 file): each version installs over the one before.
+  (umask 077 && printf %s "$YBY_CHAVE_ANDROID" | base64 -d > "$work/key.p12")
+  "$tools/apksigner" sign --ks "$work/key.p12" --ks-type PKCS12 --ks-pass env:YBY_SENHA_ANDROID \
+    --out "$out" "$work/aligned.apk"
+else
+  # A test key, new each time: another build installs only after this one is removed.
+  echo '::warning::sem a chave do aplicativo: assinado com uma chave de teste'
+  keytool -genkeypair -keystore "$work/key.jks" -storepass android -keypass android -alias teste \
+    -keyalg RSA -keysize 2048 -validity 3650 -dname 'CN=YBY CAD teste'
+  "$tools/apksigner" sign --ks "$work/key.jks" --ks-pass pass:android --out "$out" "$work/aligned.apk"
+fi
+"$tools/apksigner" verify --verbose --print-certs "$out"
 ls -l "$out"

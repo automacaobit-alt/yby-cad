@@ -469,6 +469,9 @@ jobs:
           echo "versao de navegador da rodada $run"
           gh run download "$run" -R "$GITHUB_REPOSITORY" -n YBY-CAD-navegador -D web
       - name: Fazer o aplicativo
+        env:
+          YBY_CHAVE_ANDROID: ${{ secrets.YBY_CHAVE_ANDROID }}
+          YBY_SENHA_ANDROID: ${{ secrets.YBY_SENHA_ANDROID }}
         run: bash packaging/android/montar.sh web "0.1.$GITHUB_RUN_NUMBER" "$GITHUB_RUN_NUMBER" android/YBY-CAD.apk
       - name: Entregar o aplicativo
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
