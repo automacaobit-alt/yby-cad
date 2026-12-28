@@ -468,10 +468,11 @@ fn the_built_in_library_has_fixed_ids_and_todays_values() {
         ],
         [14, solidcraft_doc::appearance::LIBRARY.len(), solidcraft_doc::appearance::OPAQUE_FINISHES.len(), 34]
     );
+    let tables = 14 + solidcraft_doc::appearance::LIBRARY.len() + solidcraft_doc::appearance::OPAQUE_FINISHES.len();
     // Written out, not read from the starter pack: renaming a preset there must fail here. The pack's usable presets
-    // (its refused glass recipes are not entries) follow the 40 entries counted above, and the curated ones follow them.
+    // (its refused glass recipes are not entries) follow the entries counted above, and the curated ones follow them.
     assert_eq!(
-        ids.get(40..40 + starters).unwrap(),
+        ids.get(tables..tables + starters).unwrap(),
         [
             "solidcraft.builtin/starter.wood.oak-honey",
             "solidcraft.builtin/starter.wood.oak-smoked",
@@ -511,7 +512,7 @@ fn the_built_in_library_has_fixed_ids_and_todays_values() {
         "the starter presets keep their own ids"
     );
     assert_eq!(
-        ids.get(..40).unwrap(),
+        ids.get(..34).unwrap(),
         [
             "solidcraft.builtin/material-default",
             "solidcraft.builtin/material-steel",
@@ -547,6 +548,12 @@ fn the_built_in_library_has_fixed_ids_and_todays_values() {
             "solidcraft.builtin/appearance-glass-smoked",
             "solidcraft.builtin/appearance-wood-oak",
             "solidcraft.builtin/appearance-paint-gloss-white",
+        ]
+    );
+    let finishes = 14 + solidcraft_doc::appearance::LIBRARY.len();
+    assert_eq!(
+        ids.get(finishes..finishes + 6).unwrap(),
+        [
             "solidcraft.builtin/appearance-steel-satin-pbr",
             "solidcraft.builtin/appearance-aluminum-satin-pbr",
             "solidcraft.builtin/appearance-copper-clean-pbr",

@@ -4795,10 +4795,12 @@ impl Renderer {
             min_filter: wgpu::FilterMode::Linear,
             ..Default::default()
         });
-        // A weld bead's picture repeats along the bead and is mip mapped ([`GpuImage::tiled`]).
+        // A weld bead's picture repeats along the bead and is mip mapped ([`GpuImage::tiled`]). A
+        // wood's also goes on across its grain, mirrored; a bead's is as wide as the bead.
         let tile_sampler = device.create_sampler(&wgpu::SamplerDescriptor {
             label: Some("sc_image_tiled"),
             address_mode_u: wgpu::AddressMode::Repeat,
+            address_mode_v: wgpu::AddressMode::MirrorRepeat,
             mag_filter: wgpu::FilterMode::Linear,
             min_filter: wgpu::FilterMode::Linear,
             mipmap_filter: wgpu::MipmapFilterMode::Linear,

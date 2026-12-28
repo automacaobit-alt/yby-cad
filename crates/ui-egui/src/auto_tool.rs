@@ -404,7 +404,7 @@ mod tests {
         h.settle();
         assert!(h.app.dialog.is_none(), "the release applied it: {:?}", h.app.dialog.as_ref().map(|d| &d.error));
         let (min, max) = bounds(&h, "Body1");
-        let top = 10.0 + 20.0 * 30f64.to_radians().tan();
+        let top = 10.0 + 20.0 * 1.0 / 3f64.sqrt();
         assert!(min.z.abs() < 1e-6 && (max.z - top).abs() < 1e-5, "the edge on the line stays, the far one rises: {max:?}");
     }
 

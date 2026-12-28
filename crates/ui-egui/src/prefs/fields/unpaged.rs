@@ -98,6 +98,10 @@ macro_rules! unpaged_preferences {
             /// My Library: the folder new libraries are saved to, listed right after the built-in library.
             /// Empty where there is no data folder (the browser): then there is no My Library.
             my_library_folder: String = solidcraft_engine::recovery::data_dir().map(|d| d.join("libraries").to_string_lossy().into_owned()).unwrap_or_default();
+            /// The user's own appearance samples (`dialogs_appearance`): a colour, a finish and, by its name,
+            /// a pattern, for every design. No page reset discards them.
+            #[serde(deserialize_with = "looks_that_read")]
+            my_looks: Vec<solidcraft_engine::doc::appearance::Look> = Vec::new();
             /// Read with Modeled as the custom navigator's default texture. Missing (false) only in
             /// preferences saved before that, which all carry `themed` whether it was chosen or not:
             /// [`migrate`] reads that as Modeled once and sets this, so a later Themed stays.

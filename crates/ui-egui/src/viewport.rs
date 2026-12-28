@@ -13,6 +13,7 @@ use solidcraft_engine::view::{
     GridFade, GridPlane, colors, grid_ext, grid_lines_with, grid_plane, sketch_grid_step_with, sketch_lines_in_own_color, sketch_lines_with_sampler,
 };
 use solidcraft_engine::{SectionPlane, Sel};
+use solidcraft_viewport::pattern::{self, Pattern};
 use solidcraft_viewport::{Camera, Mat4, Rgb};
 use solidcraft_viewport_gpu::view::bead_texture;
 use std::hash::{Hash, Hasher};
@@ -397,6 +398,8 @@ pub struct ViewportState {
     bead_strips: BeadStrips,
     /// The weld beads' textures, baked once per look ([`BeadTiles`]).
     bead_tiles: BeadTiles,
+    /// The patterns of woods and stones in the colours shown ([`PatternTiles`]).
+    pattern_tiles: PatternTiles,
     /// The weld beads' meshes as they are shown ([`BeadMeshes`]).
     bead_meshes: BeadMeshes,
     /// The model scene key of the last scene built (`scene_key`).
@@ -2647,6 +2650,8 @@ struct ResolvedAppearance {
     face_looks: std::collections::HashMap<usize, solidcraft_engine::doc::appearance::Look>,
     /// The body look's PBR finish (metallic, roughness), if it has one.
     pbr: Option<solidcraft_engine::doc::pbr_appearance::PbrParameters>,
+    /// The pattern of the body look's material: a wood's grain, marble.
+    pattern: Option<Pattern>,
 }
 
 /// [`ViewportState::appearance`]: resolved bodies by name, with their geometry key and the
@@ -2815,15 +2820,18 @@ fn resolve_appearance(app: &SolveApp, doc: &solidcraft_engine::doc::Document, b:
             display: app.display_opacity(&b.name),
             face_looks: surface_types_looks(&b.body),
             pbr: None,
+            pattern: None,
         };
     }
+    let look = doc.model_body_look(b);
     ResolvedAppearance {
         component: solidcraft_engine::view::component_color(s, b.component).map(|[r, g, b]| Color32::from_rgb(r, g, b)),
         body: body_color(doc, b),
         opacity: doc.model_body_opacity(b),
         display: app.display_opacity(&b.name),
         face_looks: if s.colored_components.is_none() { doc.face_colors(b).into_iter().collect() } else { Default::default() },
-        pbr: doc.model_body_look(b).and_then(|l| l.pbr),
+        pbr: look.as_ref().and_then(|l| l.pbr),
+        pattern: look.and_then(|l| Pattern::of(&l.name)),
     }
 }
 
@@ -4730,6 +4738,24 @@ fn body_scene(
                 Some((look.shader_numbers(width, strips.length.map(measured), *own), [c.r(), c.g(), c.b()], alpha))
             });
         }
+        // A wood or a stone: its pattern laid over the faces that wear it, as a bead's texture is.
+        let patterned = resolved.pattern.is_some() || face_looks.values().any(|l| Pattern::of(&l.name).is_some());
+        if patterned
+            && app.preferences.process_textures
+            && shaded
+            && !(faded || wire || ghosted)
+            && bead.is_none()
+            && resolved.component.is_none()
+            && thickness_of(app, b).is_none()
+        {
+            let mesh = shown_mesh(app, b, &active_bodies);
+            pattern_images(&app.viewport.pattern_tiles, &mut bead_pictures, &b.name, &mesh, slots.motion, |f| {
+                let own = face_looks.get(&(f as usize));
+                let pattern = own.map_or(resolved.pattern, |l| Pattern::of(&l.name))?;
+                let c = own.map_or(base, look_color);
+                (own.map_or(opacity, |l| l.opacity) * display >= 0.999).then_some((pattern, [c.r(), c.g(), c.b()]))
+            });
+        }
         let CopyLook { face_colors, face_classes, look_of, looks } = match copy_key.and_then(|k| copy_looks.get(&k)) {
             Some(made) => made.clone(),
             None => {
@@ -5030,6 +5056,97 @@ fn bead_images(
                 Some(r) => std::sync::Arc::make_mut(r).append(&mut more),
                 None => p.region = Some(std::sync::Arc::new(more)),
             }
+        }
+    }
+}
+
+/// The patterns of woods and stones ([`Pattern::overlay`]) by the colour they are laid on.
+#[derive(Clone, Default)]
+struct PatternTiles(std::sync::Arc<std::sync::Mutex<std::collections::HashMap<(Pattern, [u8; 3]), std::sync::Arc<Vec<u8>>>>>);
+
+/// Most of them kept (2 MB each): a colour being dragged passes through many.
+const MOST_PATTERN_TILES: usize = 24;
+
+/// The most triangles of a body a pattern is laid on: a larger one is drawn in its plain colour.
+const MOST_PATTERN_TRIANGLES: usize = 50_000;
+
+impl PatternTiles {
+    fn of(&self, look: (Pattern, [u8; 3])) -> std::sync::Arc<Vec<u8>> {
+        if let Some(tile) = self.0.lock().ok().and_then(|m| m.get(&look).cloned()) {
+            return tile;
+        }
+        let tile = std::sync::Arc::new(look.0.overlay(look.1));
+        if let Ok(mut m) = self.0.lock() {
+            if m.len() >= MOST_PATTERN_TILES {
+                m.clear();
+            }
+            m.insert(look, tile.clone());
+        }
+        tile
+    }
+}
+
+/// Where body `name`'s part of a pattern begins, so that two doors side by side are not alike: the
+/// same place each time the design is opened.
+fn pattern_start(name: &str) -> [f64; 2] {
+    let hash = name.bytes().fold(0x811C_9DC5_u32, |h, b| (h ^ u32::from(b)).wrapping_mul(0x0100_0193));
+    [hash & 0xFFFF, hash >> 16].map(|part| f64::from(part) / 65_536.0)
+}
+
+/// The triangles of `mesh`, body `name`'s, laid on the pattern of their faces' `look` (its pattern
+/// and colour), added to `pictures`: the grain runs along the body's longest side
+/// ([`cad_geom::board`]). `motion` is the body's slot in the motion table.
+fn pattern_images(
+    tiles: &PatternTiles,
+    pictures: &mut BeadPictures,
+    name: &str,
+    mesh: &solidcraft_engine::geom::Mesh,
+    motion: u32,
+    look: impl Fn(u32) -> Option<(Pattern, [u8; 3])>,
+) {
+    if mesh.triangles.len() > MOST_PATTERN_TRIANGLES {
+        return;
+    }
+    let corners = |t: &[u32; 3]| {
+        let at = |k: usize| mesh.positions.get(*t.get(k)? as usize).map(|p| [p.x, p.y, p.z]);
+        Some([at(0)?, at(1)?, at(2)?])
+    };
+    let Some(board) = cad_geom::board::board(mesh.triangles.iter().filter_map(corners)) else { return };
+    let start = pattern_start(name);
+    let mut faces: std::collections::HashMap<u32, Option<(Pattern, [u8; 3])>> = std::collections::HashMap::new();
+    let mut tris: std::collections::BTreeMap<(Pattern, [u8; 3]), Vec<[[f32; 5]; 3]>> = std::collections::BTreeMap::new();
+    for (t, f) in mesh.triangles.iter().zip(&mesh.tri_face) {
+        let Some(look) = *faces.entry(*f).or_insert_with(|| look(*f)) else { continue };
+        let Some(triangle) = corners(t) else { continue };
+        let end = board.on_end(triangle);
+        let tile = look.0.tile_mm();
+        tris.entry(look).or_default().push(triangle.map(|p| {
+            let place = board.place(p, end);
+            let [s, t] = [0, 1].map(|k| (place[k] / tile[k] + start[k]) as f32);
+            [p[0] as f32, p[1] as f32, p[2] as f32, s, t]
+        }));
+    }
+    for (look, mut more) in tris {
+        let id = {
+            let mut h = std::collections::hash_map::DefaultHasher::new();
+            ("pattern", look).hash(&mut h);
+            h.finish()
+        };
+        let picture = pictures.entry((id, 255)).or_insert_with(|| crate::gpu::GpuImage {
+            id,
+            version: 1,
+            size: pattern::SIZE,
+            rgba: tiles.of(look),
+            corners: [[0.0; 3]; 4],
+            opacity: 1.0,
+            region: None,
+            moved_by: Vec::new(),
+            tiled: true,
+        });
+        picture.moved_by.extend(std::iter::repeat_n(motion, more.len()));
+        match &mut picture.region {
+            Some(region) => std::sync::Arc::make_mut(region).append(&mut more),
+            None => picture.region = Some(std::sync::Arc::new(more)),
         }
     }
 }
@@ -12690,7 +12807,8 @@ fn show_view(app: &mut SolveApp, ui: &mut egui::Ui) {
         || app.viewport.axis_drag.is_some()
         || app.viewport.spin
         || app.cam_anim.is_some();
-    let joint_handle_pointer = hover.is_some_and(|p| inside && (crate::joint_handles::owns_pointer(app, &proj, p) || crate::auto_tool::owns_pointer(app, &proj, p)));
+    let joint_handle_pointer =
+        hover.is_some_and(|p| inside && (crate::joint_handles::owns_pointer(app, &proj, p) || crate::auto_tool::owns_pointer(app, &proj, p)));
     let canvas_handle_pointer = hover.is_some_and(|p| inside && crate::browser_canvas::owns_pointer(app, &proj, p));
     // Calibration, straighten, and trace markers keep their own click path. Only Edit Canvas grips block a click here.
     let canvas_grip_pointer = (canvas_handle_pointer || app.tree.canvas_panel.as_ref().is_some_and(|p| p.edit_drag.is_some()))
@@ -25612,6 +25730,41 @@ mod tests {
         state.panel.process = "141".into();
         h.frames(2);
         assert_ne!(looks(&h.app), before);
+    }
+
+    /// A board in a wood's look is drawn with its grain, along its longest side and in the look's
+    /// own colour; a plain look, a see-through one and the switch in Preferences draw none.
+    #[test]
+    fn a_wood_s_grain_runs_along_the_board_that_wears_it() {
+        let mut h = crate::scenario::Harness::new();
+        for (name, size, at) in [("Door", [400, 15, 700], [0, 0, 0]), ("Shelf", [770, 530, 15], [0, 40, 0])] {
+            let params = json!({"length":size[0],"width":size[1],"height":size[2],"corner":at,"operation":"new","body_name":name});
+            h.app.run("solid.box", params).unwrap();
+        }
+        let grain = |app: &SolveApp| {
+            let of = |i: &crate::gpu::GpuImage| i.region.as_ref().map(|r| r.to_vec()).unwrap_or_default();
+            build_scene(app).images.iter().filter(|i| i.tiled).map(of).collect::<Vec<_>>()
+        };
+        assert!(grain(&h.app).is_empty(), "no look, no grain");
+        let plain = scene_key(&h.app);
+        h.app.run("appearance.assign", json!({"bodies":["Door"],"appearance":"Wood - Oak"})).unwrap();
+        assert_ne!(scene_key(&h.app), plain);
+        let drawn = grain(&h.app);
+        assert_eq!(drawn.iter().map(Vec::len).collect::<Vec<_>>(), [12], "every face of the door and none of the shelf");
+        let long = Pattern::Oak.tile_mm()[0] as f32;
+        for [a, b, _] in drawn[0].iter().filter(|t| t.iter().all(|p| p[1] == t[0][1])) {
+            assert!(((a[3] - b[3]).abs() * long - (a[2] - b[2]).abs()).abs() < 0.1, "the grain runs up the door: {a:?} {b:?}");
+        }
+        h.app.run("appearance.assign", json!({"bodies":["Shelf"],"appearance":"Wood - Oak"})).unwrap();
+        assert_eq!(grain(&h.app).iter().map(Vec::len).collect::<Vec<_>>(), [24], "one picture for both");
+        h.app.run("appearance.assign", json!({"bodies":["Shelf"],"color":"#969288","name":"Oak grey"})).unwrap();
+        assert_eq!(grain(&h.app).iter().map(Vec::len).collect::<Vec<_>>(), [12, 12], "a stained one has a picture in its colour");
+        h.app.run("appearance.assign", json!({"bodies":["Shelf"],"color":"#969288","name":"Oak grey","opacity":0.5})).unwrap();
+        assert_eq!(grain(&h.app).len(), 1);
+        h.app.run("appearance.assign", json!({"faces":[[200,0,350]],"appearance":"Paint - Gloss White"})).unwrap();
+        assert_eq!(grain(&h.app).iter().map(Vec::len).collect::<Vec<_>>(), [10], "a painted face has none");
+        h.app.preferences.process_textures = false;
+        assert!(grain(&h.app).is_empty());
     }
 
     #[test]

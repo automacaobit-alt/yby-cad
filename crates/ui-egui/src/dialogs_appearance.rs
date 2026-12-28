@@ -8,6 +8,7 @@ use crate::tool_form::{Accessory, Content, Field, Numeric, Swatch};
 use serde_json::{Value, json};
 use solidcraft_engine::Sel;
 use solidcraft_engine::doc::pbr_appearance::PbrParameters;
+use solidcraft_viewport::pattern::Pattern;
 
 use crate::SolveApp;
 use crate::dialogs::Kind;
@@ -162,19 +163,126 @@ pub(crate) fn builtin() -> Vec<Look> {
         l("Paint", "Paint - Purple", [112, 64, 156], 1.0),
         l("Wood", "Oak", [190, 150, 100], 1.0),
         l("Wood", "Walnut", [110, 76, 50], 1.0),
+        l("Wood", "Beech", [212, 168, 124], 1.0),
+        l("Wood", "Birch", [226, 200, 156], 1.0),
+        l("Wood", "Pine", [226, 186, 126], 1.0),
+        l("Wood", "MDF", [196, 164, 120], 1.0),
+        l("Stone", "Concrete", [158, 156, 150], 1.0),
+        l("Stone", "White Marble", [236, 234, 230], 1.0),
+        l("Stone", "Black Granite", [44, 44, 46], 1.0),
         l("Glass", "Glass - Clear", [220, 236, 244], 0.25),
         l("Glass", "Glass - Smoked", [90, 96, 104], 0.5),
     ]
 }
 
-/// The library: the engine's when it has one, else the built-in looks.
+/// Most samples of the user's own kept (`Prefs::my_looks`).
+pub(crate) const MOST_SAMPLES: usize = 200;
+
+/// The user's own samples, first in the library and in the menu.
+pub(crate) fn samples(app: &SolveApp) -> Vec<Look> {
+    let category = tr!(app, "samples.mine");
+    let look = |l: &solidcraft_engine::doc::appearance::Look| Look {
+        preset: None,
+        name: l.name.clone(),
+        category: category.to_owned(),
+        color: l.color,
+        opacity: l.opacity,
+        pbr: l.pbr,
+    };
+    app.preferences.my_looks.iter().map(look).collect()
+}
+
+/// The dialog's look among the user's samples.
+fn sample_shown(app: &SolveApp, k: &Ap) -> Option<usize> {
+    let shown =
+        |l: &solidcraft_engine::doc::appearance::Look| k.look.as_ref() == Some(&l.name) && (l.color, l.opacity, l.pbr) == (k.color, k.opacity, k.pbr);
+    app.preferences.my_looks.iter().position(shown)
+}
+
+/// Keeps the dialog's look as a sample under the name typed; one of that name takes its place. The
+/// name says the look's pattern ([`Pattern::of`]), so it is added where the user's words do not.
+fn save_sample(app: &mut SolveApp, k: &mut Ap) {
+    let typed = k.sample_name.trim();
+    if typed.is_empty() {
+        return;
+    }
+    let name = match k.look.as_deref().and_then(Pattern::of) {
+        Some(pattern) if Pattern::of(typed) != Some(pattern) => {
+            let word = solidcraft_ui_text::tr_label(pattern.word());
+            let named = format!("{typed} - {word}");
+            // The user's words may say another pattern, or their language one that is not known.
+            if Pattern::of(&named) == Some(pattern) { named } else { pattern_look(pattern, k.color) }
+        }
+        _ => typed.to_owned(),
+    };
+    let look = solidcraft_engine::doc::appearance::Look { name: name.clone(), color: k.color, opacity: k.opacity, pbr: k.pbr, origin: None };
+    let mine = &mut app.preferences.my_looks;
+    match mine.iter_mut().find(|l| l.name == name) {
+        Some(kept) => *kept = look,
+        None if mine.len() < MOST_SAMPLES => mine.push(look),
+        None => {
+            k.note = Some(tr!(app, "samples.full").to_owned());
+            return;
+        }
+    }
+    detach_preset(k);
+    k.look = Some(name);
+    k.sample_name.clear();
+    k.note = Some(tr!(app, "samples.saved").to_owned());
+}
+
+/// The name of a look with `pattern` in a colour of the user's: it keeps its pattern by it.
+fn pattern_look(pattern: Pattern, color: [u8; 3]) -> String {
+    format!("{} {}", pattern.word(), hex(color))
+}
+
+/// The pattern row: none, or a wood's or a stone's in the colour chosen.
+fn pattern_row(app: &SolveApp, host: &mut impl ToolBody, k: &mut Ap) {
+    let mut names = vec![solidcraft_ui_text::tr_label("None")];
+    names.extend(Pattern::ALL.iter().map(|p| solidcraft_ui_text::tr_label(p.word())));
+    let worn = k.look.as_deref().and_then(Pattern::of);
+    let shown = worn.and_then(|p| Pattern::ALL.iter().position(|q| *q == p)).map_or(0, |at| at + 1);
+    let mut chosen = shown;
+    host.show([Field::choice("pattern", tr!(app, "samples.pattern"), &mut chosen, &names).target("appearance:pattern")]);
+    if chosen != shown {
+        detach_preset(k);
+        k.look = chosen.checked_sub(1).and_then(|at| Pattern::ALL.get(at)).map(|p| pattern_look(*p, k.color));
+        k.remove_override = false;
+    }
+}
+
+/// The user's own samples: the look above kept under a name, or taken out again.
+fn sample_rows(app: &mut SolveApp, host: &mut impl ToolBody, k: &mut Ap) {
+    let (mut save, mut forget) = (false, false);
+    let shown = sample_shown(app, k);
+    let named = !k.sample_name.trim().is_empty();
+    let mut fields = vec![
+        Field::text("sample_name", tr!(app, "samples.name"), &mut k.sample_name, tr!(app, "samples.name_hint")).target("appearance:sample-name"),
+        Field::action("sample_save", tr!(app, "samples.save"), named, &mut save).target("appearance:sample-save"),
+    ];
+    if shown.is_some() {
+        fields.push(Field::action("sample_forget", tr!(app, "samples.forget"), true, &mut forget).target("appearance:sample-forget"));
+    }
+    host.show([Field::section("my_samples", tr!(app, "samples.mine"), true, fields)]);
+    if save {
+        save_sample(app, k);
+    }
+    if forget && let Some(at) = shown {
+        app.preferences.my_looks.remove(at);
+    }
+}
+
+/// The library: the user's own samples, then the engine's looks when it has them, else the built-in
+/// ones.
 pub fn library(app: &mut SolveApp) -> Vec<Look> {
+    let mut looks = samples(app);
     let from_engine = app.session.execute("appearance.library", &json!({})).ok().and_then(|v| {
         let list = v.get("appearances").or(v.get("library")).unwrap_or(&v).as_array()?.clone();
         let looks: Vec<Look> = list.iter().filter_map(library_look).collect();
         (!looks.is_empty()).then_some(looks)
     });
-    from_engine.unwrap_or_else(builtin)
+    looks.extend(from_engine.unwrap_or_else(builtin));
+    looks
 }
 
 /// "#rrggbb" (the `#` may be left out) or [r, g, b].
@@ -218,6 +326,8 @@ pub struct Ap {
     /// `applied` came from a live preview (a swatch or colour change): the next change replaces it
     /// and Cancel takes it back, so OK leaves one undo step.
     pub live: bool,
+    /// The name typed for a sample of the user's own.
+    pub sample_name: String,
     /// What the last drop or Apply did.
     pub note: Option<String>,
 }
@@ -258,6 +368,7 @@ pub fn start(app: &SolveApp, id: &str) -> Option<(Kind, Vec<SelInput>)> {
                 look: existing.map(|l| l.name),
                 category: 0,
                 search: String::new(),
+                sample_name: String::new(),
                 component: None,
                 remove_override: false,
                 applied: None,
@@ -523,7 +634,7 @@ pub(crate) fn apply_to_row(host: &mut impl ToolBody, k: &mut Ap, inputs: &mut [S
 pub(crate) fn rows(app: &mut SolveApp, host: &mut impl ToolBody, k: &mut Ap, inputs: &[SelInput]) -> bool {
     let before = look_state(k);
     let previous = (k.color, k.opacity);
-    let caption = k.look.clone().unwrap_or_else(|| hex(k.color));
+    let caption = k.look.as_deref().map_or_else(|| hex(k.color), |look| solidcraft_ui_text::tr_label(look).to_owned());
     let pbr = k.pbr.is_some();
     host.show([Field::accessory(
         "colour",
@@ -531,9 +642,11 @@ pub(crate) fn rows(app: &mut SolveApp, host: &mut impl ToolBody, k: &mut Ap, inp
     )]);
     if (k.color, k.opacity) != previous {
         detach_preset(k);
-        k.look = None;
+        // A wood in another colour is still that wood.
+        k.look = k.look.as_deref().and_then(Pattern::of).map(|pattern| pattern_look(pattern, k.color));
         k.remove_override = false;
     }
+    pattern_row(app, host, k);
     let opacity = k.opacity;
     let mut enabled = pbr;
     host.show([
@@ -626,6 +739,7 @@ pub(crate) fn rows(app: &mut SolveApp, host: &mut impl ToolBody, k: &mut Ap, inp
     live_if_changed(app, k, inputs, &before);
     crate::dialogs_library::rows(app, host, k, inputs);
     let before = look_state(k);
+    sample_rows(app, host, k);
     // In this design.
     let used = in_design(app);
     if !used.is_empty() {
@@ -680,7 +794,7 @@ pub(crate) fn rows(app: &mut SolveApp, host: &mut impl ToolBody, k: &mut Ap, inp
         .iter()
         .map(|(index, look)| {
             let tip = look.preset.as_ref().map_or_else(
-                || format!("{} (drag onto a body or face)", look.name),
+                || format!("{} (drag onto a body or face)", solidcraft_ui_text::tr_label(&look.name)),
                 |p| format!("{}\n{}\n{}", look.name, p.preview_note, p.requirements.join(", ")),
             );
             swatch_descriptor(index.to_string(), look, library_swatch_picked(k, look), tip)
@@ -814,6 +928,53 @@ mod tests {
         assert_eq!(used[0].0.color, [196, 40, 36]);
         assert_eq!(used[0].0.name, "Paint - Red");
         assert_eq!(used[0].1, 2);
+    }
+
+    /// A wood in a colour of the user's is kept as a sample, listed first, and can be taken out.
+    #[test]
+    fn a_sample_of_one_s_own_keeps_its_colour_and_pattern() {
+        let mut h = crate::scenario::Harness::new();
+        h.call("ui.resize", json!({"width":1600,"height":1400}));
+        h.app.run("solid.box", json!({"length":400,"width":15,"height":700})).unwrap();
+        h.app.session.selection = vec![Sel::Body { name: "Body1".into() }];
+        h.app.start("appearance.assign");
+        let with = |h: &mut crate::scenario::Harness, change: &dyn Fn(&mut SolveApp, &mut Ap)| {
+            let mut d = h.app.dialog.take().unwrap();
+            let Kind::Appearance(k) = &mut d.kind else { panic!("appearance editor") };
+            change(&mut h.app, k);
+            h.app.dialog = Some(d);
+        };
+        with(&mut h, &|_, k| {
+            k.color = [150, 146, 138];
+            k.look = Some(pattern_look(Pattern::Oak, k.color));
+            k.sample_name = "Ana's door".into();
+        });
+        h.frames(3);
+        h.step(&json!({"widget": tr!("samples.save")})).unwrap();
+        h.frames(2);
+        let mine = h.app.preferences.my_looks.clone();
+        assert_eq!(mine.iter().map(|l| (l.name.as_str(), l.color)).collect::<Vec<_>>(), [("Ana's door - Oak", [150, 146, 138])]);
+        let first = library(&mut h.app).into_iter().next().unwrap();
+        assert_eq!((first.name.as_str(), first.category.as_str()), ("Ana's door - Oak", tr!("samples.mine")));
+        // Kept with the preferences, and one that does not read is left out.
+        let mut saved = serde_json::to_value(&h.app.preferences).unwrap();
+        saved["my_looks"].as_array_mut().unwrap().push(json!({"name": 3}));
+        assert_eq!(serde_json::from_value::<crate::prefs::Prefs>(saved).unwrap().my_looks, mine);
+        // The same name again takes its place; a plain colour stays plain.
+        with(&mut h, &|app, k| {
+            k.look = None;
+            k.color = [10, 20, 30];
+            k.sample_name = "Ana's door - Oak".into();
+            save_sample(app, k);
+            assert_eq!(app.preferences.my_looks.len(), 1);
+            k.look = None;
+            k.sample_name = "Sky".into();
+            save_sample(app, k);
+        });
+        assert_eq!(h.app.preferences.my_looks.iter().map(|l| l.name.as_str()).collect::<Vec<_>>(), ["Ana's door - Oak", "Sky"]);
+        h.frames(2);
+        h.step(&json!({"widget": tr!("samples.forget")})).unwrap();
+        assert_eq!(h.app.preferences.my_looks.len(), 1, "the sample shown is taken out");
     }
 
     /// A swatch dropped on a face in face mode targets the face; otherwise its body.

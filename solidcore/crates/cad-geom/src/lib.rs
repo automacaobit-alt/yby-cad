@@ -19,6 +19,7 @@ pub mod arc_plane;
 pub mod axis_geom;
 pub mod bezier;
 pub mod blend_groups;
+pub mod board;
 pub mod box2;
 pub mod buffer;
 pub mod cage_profile;

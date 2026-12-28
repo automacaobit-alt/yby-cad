@@ -28,6 +28,9 @@ use solidcraft_engine::{
 use crate::SolveApp;
 pub use crate::context_menu_selection::delete;
 
+/// Most of the user's own appearance samples listed in the menu; the panel shows them all.
+const MOST_SAMPLES_IN_MENU: usize = 12;
+
 /// What a menu is about.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, serde::Deserialize)]
 #[serde(tag = "type", rename_all = "snake_case")]
@@ -1132,11 +1135,16 @@ pub fn items(app: &SolveApp, target: &Target) -> Vec<Item> {
         };
         item.children.push(original);
         if ["bodies", "components", "faces"].iter().any(|key| targets.get(key).and_then(Value::as_array).is_some_and(|v| !v.is_empty())) {
-            for look in crate::dialogs_appearance::builtin() {
+            // The user's own samples first, under the names they gave them.
+            let mine = crate::dialogs_appearance::samples(app);
+            for look in mine.into_iter().take(MOST_SAMPLES_IN_MENU).chain(crate::dialogs_appearance::builtin()) {
                 let mut params = targets.clone();
                 params["appearance"] = json!(look.name);
                 params["color"] = json!(crate::dialogs_appearance::hex(look.color));
                 params["opacity"] = json!(look.opacity);
+                if let Some(finish) = look.pbr {
+                    params["pbr"] = json!(finish);
+                }
                 // The A key opens the editor, so only the editor's row shows it.
                 let mut child = cmd(app, "appearance.assign", &look.name).key("").with(params);
                 child.swatch = Some(look.color);

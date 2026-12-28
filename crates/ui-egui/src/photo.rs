@@ -207,7 +207,7 @@ fn body(ui: &mut egui::Ui, d: &mut PhotoWindow, now: f64) -> Asked {
     ui_kit::choice_row(ui, tr!("photo.quality"), "photo_quality", &mut d.quality, &qualities);
     ui_kit::checkbox(ui, tr!("photo.whole"), &mut d.whole);
     if let Some((_, _, picture)) = &d.picture {
-        let size = picture.size_vec2();
+        let size = picture.resolution_vec2();
         let scale = (ui.available_width() / size.x.max(1.0)).min(Tokens::get().form_card_width / size.y.max(1.0));
         ui.vertical_centered(|ui| ui.image(egui::load::SizedTexture::new(picture.id(), size * scale)));
     }
@@ -304,12 +304,12 @@ mod tests {
         h.app.start(COMMAND);
         h.frames(4);
         assert!(h.app.photo.is_some());
-        for at in 0..FINISHES.len() {
+        for (at, finish) in FINISHES.iter().enumerate() {
             let mut d = h.app.photo.take().unwrap();
             (d.finish, d.scene, d.quality) = (at, at % SCENES.len(), at % QUALITIES.len());
             let asked = request(&h.app, &d);
             let ready = h.app.run(COMMAND, asked).unwrap();
-            assert_eq!(ready["finished"].as_array().unwrap().len(), if at == 0 { 0 } else { 2 }, "{}", FINISHES[at]);
+            assert_eq!(ready["finished"].as_array().unwrap().len(), if at == 0 { 0 } else { 2 }, "{finish}");
             h.app.photo = Some(d);
             h.frames(2);
         }

@@ -1,0 +1,315 @@
+//! The pattern of a material that is not one plain colour: a wood's grain, concrete, granite,
+//! marble. It is found by the name of the look a body wears ([`Pattern::of`]) and baked on the CPU
+//! into a picture that repeats and holds only how much darker or lighter than the look's own colour
+//! the material is at each place. A wood stained grey or green so has a grey or green grain, and
+//! the working view and a photo show the same one.
+//!
+//! `s` runs along the grain and `t` across it. The picture's ends along the grain meet, and it is
+//! to be mirrored across the grain, so it shows no seam.
+
+use std::sync::OnceLock;
+
+/// A picture's pixels along and across the grain, which changes much faster across.
+pub const SIZE: [u32; 2] = [512, 1024];
+
+/// The materials with a pattern.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum Pattern {
+    Oak,
+    Walnut,
+    Beech,
+    Birch,
+    Pine,
+    /// Pressed fibres: a fine speckle with no direction.
+    Mdf,
+    Concrete,
+    Granite,
+    Marble,
+}
+
+/// The words of a look's name that say its pattern, the ones that say most first.
+const WORDS: [(&[&str], Pattern); 10] = [
+    (&["mdf", "mdp"], Pattern::Mdf),
+    (&["walnut", "nogueira", "teak", "teca", "imbuia", "wenge"], Pattern::Walnut),
+    (&["beech", "faia", "cherry", "cerejeira"], Pattern::Beech),
+    (&["birch", "bétula", "betula", "maple", "bordo"], Pattern::Birch),
+    (&["pine", "pinus", "pinho"], Pattern::Pine),
+    (&["oak", "carvalho", "ash", "freixo", "freijó", "freijo"], Pattern::Oak),
+    (&["concrete", "concreto", "cement", "cimento"], Pattern::Concrete),
+    (&["granite", "granito", "quartz", "quartzo"], Pattern::Granite),
+    (&["marble", "mármore", "marmore"], Pattern::Marble),
+    (&["wood", "madeira"], Pattern::Oak),
+];
+
+/// What a wood's grain is made of.
+struct Grain {
+    /// The width of a year's ring where the board cuts it, mm.
+    ring_mm: f32,
+    /// How dark a ring's late wood, the fine fibres and the pores are, 0 to 1.
+    ring: f32,
+    fibre: f32,
+    pore: f32,
+    /// How much whole bands are lighter or darker.
+    band: f32,
+    /// How far the rings wander, mm: a flat-sawn board's flames.
+    wander: f32,
+}
+
+/// A level from 0 to 1 for a lattice point.
+fn level(x: i32, y: i32, seed: u32) -> f32 {
+    let mut h = (x as u32).wrapping_mul(0x9E37_79B1) ^ (y as u32).wrapping_mul(0x85EB_CA77) ^ seed.wrapping_mul(0xC2B2_AE3D);
+    h = (h ^ (h >> 15)).wrapping_mul(0x2C1B_3C6D);
+    h = (h ^ (h >> 12)).wrapping_mul(0x297A_2D39);
+    (h ^ (h >> 15)) as f32 / u32::MAX as f32
+}
+
+fn smoothstep(from: f32, to: f32, x: f32) -> f32 {
+    let t = ((x - from) / (to - from)).clamp(0.0, 1.0);
+    t * t * (3.0 - 2.0 * t)
+}
+
+impl Pattern {
+    pub const ALL: [Pattern; 9] = [
+        Pattern::Oak,
+        Pattern::Walnut,
+        Pattern::Beech,
+        Pattern::Birch,
+        Pattern::Pine,
+        Pattern::Mdf,
+        Pattern::Concrete,
+        Pattern::Granite,
+        Pattern::Marble,
+    ];
+
+    /// The pattern a look of this name has, in English or Portuguese; `None` for a plain one.
+    #[must_use]
+    pub fn of(look: &str) -> Option<Pattern> {
+        let look = look.to_lowercase();
+        let words: Vec<&str> = look.split(|c: char| !c.is_alphanumeric()).collect();
+        WORDS.iter().find(|(names, _)| names.iter().any(|name| words.contains(name))).map(|(_, pattern)| *pattern)
+    }
+
+    /// The word that names it in a look ([`Pattern::of`] finds it again).
+    #[must_use]
+    pub fn word(self) -> &'static str {
+        match self {
+            Pattern::Oak => "Oak",
+            Pattern::Walnut => "Walnut",
+            Pattern::Beech => "Beech",
+            Pattern::Birch => "Birch",
+            Pattern::Pine => "Pine",
+            Pattern::Mdf => "MDF",
+            Pattern::Concrete => "Concrete",
+            Pattern::Granite => "Granite",
+            Pattern::Marble => "Marble",
+        }
+    }
+
+    /// How much of a part one copy of the picture covers, along and across the grain, in mm.
+    #[must_use]
+    pub fn tile_mm(self) -> [f64; 2] {
+        match self {
+            Pattern::Oak | Pattern::Walnut | Pattern::Beech | Pattern::Birch | Pattern::Pine => [1200.0, 400.0],
+            Pattern::Mdf | Pattern::Granite => [300.0, 300.0],
+            Pattern::Concrete => [800.0, 800.0],
+            Pattern::Marble => [1000.0, 1000.0],
+        }
+    }
+
+    /// Smooth noise, -1 to 1, in cells of about `cell` mm along and across the grain; the cells
+    /// along are stretched so that a whole number of them goes round the picture.
+    fn noise(self, [x, y]: [f32; 2], cell: [f32; 2], seed: u32) -> f32 {
+        let tile = self.tile_mm()[0] as f32;
+        let round = (tile / cell[0]).round().max(1.0);
+        let at = [x * round / tile, y / cell[1]];
+        let low = at.map(f32::floor);
+        let f = [at[0] - low[0], at[1] - low[1]].map(|f| f * f * (3.0 - 2.0 * f));
+        let corner = |dx: i32, dy: i32| level((low[0] as i32 + dx).rem_euclid(round as i32), low[1] as i32 + dy, seed);
+        let mix = |a: f32, b: f32, t: f32| a + (b - a) * t;
+        2.0 * mix(mix(corner(0, 0), corner(1, 0), f[0]), mix(corner(0, 1), corner(1, 1), f[0]), f[1]) - 1.0
+    }
+
+    /// How dark (above 0) or light (below) the material is at `p`, in mm along and across the
+    /// grain.
+    fn shade(self, p: [f32; 2]) -> f32 {
+        let noise = |p: [f32; 2], cell: [f32; 2], seed: u32| self.noise(p, cell, seed);
+        let round = |cell: f32, seed: u32| self.noise(p, [cell; 2], seed);
+        let (ring_mm, wander, [ring, fibre, pore, band]) = match self {
+            Pattern::Oak => (11.0, 26.0, [0.30, 0.16, 0.42, 0.12]),
+            Pattern::Walnut => (15.0, 34.0, [0.42, 0.20, 0.34, 0.24]),
+            Pattern::Beech => (9.0, 14.0, [0.10, 0.08, 0.24, 0.06]),
+            Pattern::Birch => (18.0, 40.0, [0.12, 0.07, 0.05, 0.09]),
+            Pattern::Pine => (24.0, 46.0, [0.34, 0.06, 0.0, 0.08]),
+            Pattern::Mdf => return 0.10 * round(3.0, 1) + 0.09 * round(1.2, 2) + 0.05 * round(90.0, 3),
+            Pattern::Concrete => {
+                // Clouds of cement, sand, and the small holes air leaves on a cast face.
+                let hole = smoothstep(0.80, 0.90, round(9.0, 21)) * smoothstep(-0.2, 0.5, round(60.0, 22));
+                return 0.10 * round(260.0, 23) + 0.08 * round(80.0, 24) + 0.05 * round(24.0, 25) + 0.06 * round(2.4, 26) + 0.45 * hole;
+            }
+            Pattern::Granite => {
+                let grains = 0.75 * round(3.4, 31) + 0.55 * round(1.5, 32) + 0.25 * round(20.0, 36);
+                let dark = smoothstep(0.30, 0.62, grains);
+                let light = smoothstep(0.28, 0.62, 0.75 * round(4.2, 33) + 0.55 * round(1.7, 34));
+                return 0.55 * dark - 0.38 * light + 0.10 * round(1.1, 35);
+            }
+            Pattern::Marble => {
+                let bend = |cell: f32, by: f32, seed: u32| by * round(cell, seed);
+                let bent = [
+                    p[0] + bend(210.0, 80.0, 41) + bend(70.0, 24.0, 42) + bend(18.0, 5.0, 49),
+                    p[1] + bend(210.0, 80.0, 43) + bend(70.0, 24.0, 44) + bend(18.0, 5.0, 50),
+                ];
+                // A vein runs where a smooth level crosses nought, along the board and aslant.
+                let vein = |cell: [f32; 2], seed: u32, width: f32| {
+                    let near = 1.0 - smoothstep(0.0, width, noise(bent, cell, seed).abs());
+                    near * near
+                };
+                let strength = smoothstep(-0.7, 0.6, round(130.0, 45));
+                let cloud = 0.12 * smoothstep(0.0, 0.9, round(170.0, 48));
+                return 0.62 * strength * vein([420.0, 130.0], 46, 0.10) + 0.30 * vein([210.0, 75.0], 47, 0.10) + cloud;
+            }
+        };
+        let g = Grain { ring_mm, ring, fibre, pore, band, wander };
+        let wander = g.wander * noise(p, [600.0, 90.0], 4) + 0.22 * g.wander * noise(p, [200.0, 30.0], 5) + 0.6 * noise(p, [60.0, 4.0], 6);
+        // Rings are not all as wide: the places they lie at are pushed about.
+        let ring = (p[1] + wander) / g.ring_mm + 0.8 * noise([p[0], p[1] + wander], [1200.0, 2.7 * g.ring_mm], 7);
+        let year = ring - ring.floor();
+        // A ring darkens slowly through the summer and ends sharply.
+        let late = smoothstep(0.25, 0.88, year) * (1.0 - smoothstep(0.93, 1.0, year));
+        let strength = 0.65 + 0.35 * noise(p, [500.0, 24.0], 8);
+        let fibre = noise(p, [70.0, 0.9], 9) + 0.6 * noise(p, [28.0, 0.5], 10);
+        // Pores: short dark dashes, thickest where a ring begins.
+        let pore = smoothstep(0.42, 0.78, noise(p, [16.0, 0.8], 11)) * (0.35 + 0.65 * (1.0 - smoothstep(0.0, 0.45, year)));
+        g.ring * strength * (late - 0.35) + g.fibre * fibre + g.pore * pore + g.band * noise(p, [900.0, 55.0], 12)
+    }
+
+    /// The picture: how dark (above 0) or light each place of [`SIZE`] is, in 127ths. Baked the
+    /// first time it is asked for and kept, half a megabyte each.
+    #[must_use]
+    pub fn picture(self) -> &'static [i8] {
+        static BAKED: [OnceLock<Vec<i8>>; Pattern::ALL.len()] = [const { OnceLock::new() }; Pattern::ALL.len()];
+        // Every pattern has its place: the empty slice is never seen.
+        BAKED.get(self as usize).map_or(&[], |baked| baked.get_or_init(|| self.bake()))
+    }
+
+    fn bake(self) -> Vec<i8> {
+        let [w, h] = SIZE;
+        let [along, across] = self.tile_mm().map(|mm| mm as f32);
+        let mut shades = Vec::with_capacity((w * h) as usize);
+        for y in 0..h {
+            for x in 0..w {
+                let p = [(x as f32 + 0.5) / w as f32 * along, (y as f32 + 0.5) / h as f32 * across];
+                shades.push((self.shade(p).clamp(-0.85, 0.85) * 127.0).round() as i8);
+            }
+        }
+        shades
+    }
+
+    /// The colours its darks and lights are drawn in on a part of colour `look`.
+    fn inks(self, look: [u8; 3]) -> [[u8; 3]; 2] {
+        let [red, green, blue] = look.map(f32::from);
+        // The darks of a wood or a stone are warmer than it: its blue goes first.
+        let dark = [red * 0.42, green * 0.37, blue * 0.32].map(|c| c as u8);
+        // The lights keep its hue, and a dark look's are not washed out.
+        let light = [red, green, blue].map(|c| (c * 1.45 + 14.0).min(255.0) as u8);
+        let stone = matches!(self, Pattern::Granite | Pattern::Marble);
+        if stone && red + green + blue < 270.0 {
+            // A dark stone is veined and flecked in white.
+            let white = [red, green, blue].map(|c| (c + 0.62 * (240.0 - c)) as u8);
+            return if self == Pattern::Marble { [white, light] } else { [dark, white] };
+        }
+        [dark, light]
+    }
+
+    /// Its [`Pattern::picture`] for a part of colour `look`, to lay over it: straight
+    /// RGBA8, see-through where the part shows its own colour.
+    #[must_use]
+    pub fn overlay(self, look: [u8; 3]) -> Vec<u8> {
+        let [dark, light] = self.inks(look);
+        self.picture()
+            .iter()
+            .flat_map(|shade| {
+                let [r, g, b] = if *shade > 0 { dark } else { light };
+                [r, g, b, (u16::from(shade.unsigned_abs()) * 255 / 127).min(255) as u8]
+            })
+            .collect()
+    }
+
+    /// The same picture in full colour: RGB8.
+    #[must_use]
+    pub fn colours(self, look: [u8; 3]) -> Vec<u8> {
+        let [dark, light] = self.inks(look);
+        self.picture()
+            .iter()
+            .flat_map(|shade| {
+                let ink = if *shade > 0 { dark } else { light };
+                let a = f32::from(shade.unsigned_abs()) / 127.0;
+                [0, 1, 2].map(|k| (f32::from(look[k]) * (1.0 - a) + f32::from(ink[k]) * a).round().clamp(0.0, 255.0) as u8)
+            })
+            .collect()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_look_s_name_says_its_pattern() {
+        for (name, pattern) in [
+            ("Oak", Some(Pattern::Oak)),
+            ("Wood - Dark Walnut", Some(Pattern::Walnut)),
+            ("Nogueira escura", Some(Pattern::Walnut)),
+            ("MDF", Some(Pattern::Mdf)),
+            ("Madeira do cliente", Some(Pattern::Oak)),
+            ("Stone - White Marble", Some(Pattern::Marble)),
+            ("Mármore preto", Some(Pattern::Marble)),
+            ("Concreto", Some(Pattern::Concrete)),
+            ("Paint - Red", None),
+            ("Soaked Ashtray", None),
+            ("", None),
+        ] {
+            assert_eq!(Pattern::of(name), pattern, "{name}");
+        }
+        for pattern in Pattern::ALL {
+            assert_eq!(Pattern::of(pattern.word()), Some(pattern));
+        }
+    }
+
+    #[test]
+    fn a_picture_meets_itself_along_the_grain() {
+        for pattern in Pattern::ALL {
+            let [along, across] = pattern.tile_mm().map(|mm| mm as f32);
+            for y in 0..100 {
+                let y = y as f32 / 100.0 * across;
+                let [start, end] = [0.0, along].map(|x| pattern.shade([x, y]));
+                assert!((start - end).abs() < 2e-2, "{pattern:?} at {y}: {start} {end}");
+            }
+        }
+    }
+
+    #[test]
+    fn a_wood_changes_faster_across_the_grain_than_along() {
+        for wood in [Pattern::Oak, Pattern::Walnut, Pattern::Beech, Pattern::Birch, Pattern::Pine] {
+            let change = |step: [f32; 2]| {
+                let at = |i: usize| [(i % 40) as f32 * 29.0, (i / 40) as f32 * 9.0];
+                (0..1600).map(|i| (wood.shade(at(i)) - wood.shade([at(i)[0] + step[0], at(i)[1] + step[1]])).abs()).sum::<f32>()
+            };
+            assert!(change([0.0, 3.0]) > 1.5 * change([3.0, 0.0]), "{wood:?}");
+        }
+    }
+
+    #[test]
+    fn a_pattern_leaves_most_of_the_look_s_colour() {
+        for pattern in Pattern::ALL {
+            let shades = pattern.picture();
+            assert_eq!(shades.len(), (SIZE[0] * SIZE[1]) as usize);
+            let mean = shades.iter().map(|s| f64::from(s.unsigned_abs())).sum::<f64>() / shades.len() as f64 / 127.0;
+            assert!(mean > 0.01 && mean < 0.4, "{pattern:?}: {mean}");
+            let look = [190, 146, 92];
+            assert_eq!(pattern.overlay(look).len(), shades.len() * 4);
+            let full = pattern.colours(look);
+            let average = |k: usize| full.iter().skip(k).step_by(3).map(|c| f64::from(*c)).sum::<f64>() / shades.len() as f64;
+            assert!((0..3).all(|k| (average(k) - f64::from(look[k])).abs() < 45.0), "{pattern:?}");
+        }
+    }
+}

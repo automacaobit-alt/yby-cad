@@ -4272,6 +4272,13 @@ fn places_that_read<'de, D: serde::Deserializer<'de>>(saved: D) -> Result<Vec<so
         .collect())
 }
 
+/// The saved appearance samples that still read, at most [`crate::dialogs_appearance::MOST_SAMPLES`].
+fn looks_that_read<'de, D: serde::Deserializer<'de>>(saved: D) -> Result<Vec<solidcraft_engine::doc::appearance::Look>, D::Error> {
+    let saved = Vec::<serde_json::Value>::deserialize(saved)?;
+    let looks = saved.into_iter().filter_map(|look| serde_json::from_value::<solidcraft_engine::doc::appearance::Look>(look).ok());
+    Ok(looks.filter(|look| (0.0..=1.0).contains(&look.opacity)).take(crate::dialogs_appearance::MOST_SAMPLES).collect())
+}
+
 /// A list of strings as preferences hold it: an item of another type (a newer version's, or a hand
 /// edit) is left out alone, so the others are kept. `migrate` checks each string.
 fn strings_that_read<'de, D: serde::Deserializer<'de>, C: FromIterator<String>>(saved: D) -> Result<C, D::Error> {
