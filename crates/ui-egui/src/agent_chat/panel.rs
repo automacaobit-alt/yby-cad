@@ -2461,6 +2461,7 @@ mod config_ui_tests {
 
     #[test]
     fn config_pickers_say_what_they_set() {
+        crate::i18n::install();
         let mut effort = option("effort", "thought_level", &[("medium", "Medium", None)]);
         effort.name = "Effort".into();
         assert_eq!(config_button_label(&effort, effort.options.first()), "Effort · Medium");

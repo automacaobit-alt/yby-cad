@@ -322,6 +322,7 @@ mod tests {
 
     #[test]
     fn the_time_left_follows_how_long_the_photo_has_taken() {
+        crate::i18n::install();
         let job = JobId { session: 1, serial: 1, generation: 1 };
         let shot = |done| Shot { job, started: 10.0, done, finished: false };
         assert_eq!(remaining(&shot(0.01), 100.0), None);
