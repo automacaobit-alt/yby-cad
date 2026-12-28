@@ -5086,13 +5086,6 @@ impl PatternTiles {
     }
 }
 
-/// Where body `name`'s part of a pattern begins, so that two doors side by side are not alike: the
-/// same place each time the design is opened.
-fn pattern_start(name: &str) -> [f64; 2] {
-    let hash = name.bytes().fold(0x811C_9DC5_u32, |h, b| (h ^ u32::from(b)).wrapping_mul(0x0100_0193));
-    [hash & 0xFFFF, hash >> 16].map(|part| f64::from(part) / 65_536.0)
-}
-
 /// The triangles of `mesh`, body `name`'s, laid on the pattern of their faces' `look` (its pattern
 /// and colour), added to `pictures`: the grain runs along the body's longest side
 /// ([`cad_geom::board`]). `motion` is the body's slot in the motion table.
@@ -5112,7 +5105,7 @@ fn pattern_images(
         Some([at(0)?, at(1)?, at(2)?])
     };
     let Some(board) = cad_geom::board::board(mesh.triangles.iter().filter_map(corners)) else { return };
-    let start = pattern_start(name);
+    let start = pattern::start(name);
     let mut faces: std::collections::HashMap<u32, Option<(Pattern, [u8; 3])>> = std::collections::HashMap::new();
     let mut tris: std::collections::BTreeMap<(Pattern, [u8; 3]), Vec<[[f32; 5]; 3]>> = std::collections::BTreeMap::new();
     for (t, f) in mesh.triangles.iter().zip(&mesh.tri_face) {

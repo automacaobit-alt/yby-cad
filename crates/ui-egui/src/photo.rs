@@ -17,7 +17,7 @@ const COMMAND: &str = "appearance.photo";
 
 const FINISHES: [&str; 12] =
     ["own", "oak", "walnut", "beech", "birch", "mdf", "white_paint", "black_paint", "brushed_steel", "aluminium", "white_plastic", "black_plastic"];
-const SCENES: [&str; 4] = ["studio", "workshop", "daylight", "dark"];
+const SCENES: [&str; 6] = ["studio", "room", "loft", "workshop", "daylight", "dark"];
 const QUALITIES: [&str; 3] = ["draft", "good", "best"];
 
 /// How often the photo is looked at while it forms.
@@ -201,7 +201,7 @@ fn body(ui: &mut egui::Ui, d: &mut PhotoWindow, now: f64) -> Asked {
     if d.finish > 0 {
         ui_kit::text(ui, tr!("photo.finish_help"), Text::Note("photo_finish_help"));
     }
-    let scenes = [tr!("photo.studio"), tr!("photo.workshop"), tr!("photo.daylight"), tr!("photo.dark")];
+    let scenes = [tr!("photo.studio"), tr!("photo.room"), tr!("photo.loft"), tr!("photo.workshop"), tr!("photo.daylight"), tr!("photo.dark")];
     ui_kit::choice_row(ui, tr!("photo.scene"), "photo_scene", &mut d.scene, &scenes);
     let qualities = [tr!("photo.draft"), tr!("photo.good"), tr!("photo.best")];
     ui_kit::choice_row(ui, tr!("photo.quality"), "photo_quality", &mut d.quality, &qualities);

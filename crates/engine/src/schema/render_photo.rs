@@ -8,7 +8,8 @@ use serde_json::Value;
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Deserialize, Serialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum PhotoFinish {
-    /// Each part's own colour.
+    /// Each part's own look: a wood's or a stone's pattern where its look's name says one, a bare
+    /// metal's finish, else its colour.
     #[default]
     Own,
     Oak,
@@ -37,6 +38,10 @@ pub enum PhotoScene {
     Daylight,
     /// A dark studio, for bright metal.
     Dark,
+    /// A room: against a light wall with a skirting board, on a wooden floor.
+    Room,
+    /// A room with a concrete-grey wall and a dark wooden floor.
+    Loft,
 }
 
 /// How large and how clean the photo is. Each step takes several times as long as the one before.
@@ -64,7 +69,7 @@ pub struct PhotoParams {
     pub scene: PhotoScene,
     #[serde(default)]
     pub quality: PhotoQuality,
-    /// The bodies the finish is given to, by name. Default: the boards (at most 60 mm thick and
+    /// The bodies the finish is given to, by name; the others show their own looks. Default: the boards (at most 60 mm thick and
     /// at least four times as wide), or every body when there are none.
     pub bodies: Option<Vec<String>>,
     /// The view the photo is taken from, as `render.camera.get` gives it. Default: the present one.
@@ -82,6 +87,8 @@ pub struct PhotoReady {
     pub height: u32,
     /// The bodies given the finish.
     pub finished: Vec<String>,
+    /// The bodies shown in the wood, stone or metal that their own look names.
+    pub own_material: Vec<String>,
     /// Bodies that keep their own colour although the finish was meant for them: see-through
     /// ones, and the smallest of more than 128.
     pub left_out: Vec<String>,

@@ -120,7 +120,7 @@ jobs:
         if: inputs.testes != 'toda a interface'
         run: >-
           cargo nextest run $PACOTES --cargo-profile ci --locked --build-jobs 1 --profile ci --no-fail-fast
-          -E 'default() & test(/cut_list|photo|toolbar::|command_help|creative|yby|auto_tool|transform_face|blend_arrow|smart_extrude|drag_extrude|drag_fillet|step_guide|home::|timeline::|i18n|dialogs_move|prefs::|actions::/)'
+          -E 'default() & test(/cut_list|photo|pattern|appearance|grain|toolbar::|command_help|creative|yby|auto_tool|transform_face|blend_arrow|smart_extrude|drag_extrude|drag_fillet|step_guide|home::|timeline::|i18n|dialogs_move|prefs::|actions::/)'
 
   # Leitura e escrita de arquivos: os pacotes que gravam STEP, STL, OBJ, 3MF, GLB, IGES e os projetos.
   # So o calculo da simulacao: compila pouco e responde em minutos.
@@ -137,7 +137,9 @@ jobs:
         with:
           tool: cargo-nextest
       - name: Testar
-        run: cargo nextest run -p solidcraft-dynamics --lib --cargo-profile ci --locked --no-fail-fast
+        run: |
+          cargo nextest run -p solidcraft-dynamics -p solidcraft-viewport --lib --cargo-profile ci --locked --no-fail-fast
+          cargo test --manifest-path solidcore/Cargo.toml -p cad-geom --lib
       - name: Conferir o codigo
         if: always()
         run: cargo clippy -p solidcraft-dynamics --lib --tests --profile ci --locked -- -D warnings

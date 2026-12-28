@@ -68,6 +68,14 @@ fn smoothstep(from: f32, to: f32, x: f32) -> f32 {
     t * t * (3.0 - 2.0 * t)
 }
 
+/// Where the part of a picture that body `name` shows begins, 0 to 1 along and across the grain, so
+/// that two doors side by side are not alike: the same place each time the design is opened.
+#[must_use]
+pub fn start(name: &str) -> [f64; 2] {
+    let hash = name.bytes().fold(0x811C_9DC5_u32, |h, b| (h ^ u32::from(b)).wrapping_mul(0x0100_0193));
+    [hash & 0xFFFF, hash >> 16].map(|part| f64::from(part) / 65_536.0)
+}
+
 impl Pattern {
     pub const ALL: [Pattern; 9] = [
         Pattern::Oak,
@@ -234,18 +242,31 @@ impl Pattern {
             .collect()
     }
 
-    /// The same picture in full colour: RGB8.
+    /// The picture for a photo, RGB8 of [`SIZE`]: in full colour, and with its mirror image across
+    /// the grain below it, so that it only has to repeat. It covers [`Pattern::photo_tile_mm`].
     #[must_use]
-    pub fn colours(self, look: [u8; 3]) -> Vec<u8> {
+    pub fn photo(self, look: [u8; 3]) -> Vec<u8> {
         let [dark, light] = self.inks(look);
-        self.picture()
-            .iter()
-            .flat_map(|shade| {
-                let ink = if *shade > 0 { dark } else { light };
+        let row = SIZE[0] as usize;
+        let (rows, _) = self.picture().as_chunks::<{ 2 * SIZE[0] as usize }>();
+        rows.iter()
+            .chain(rows.iter().rev())
+            .flat_map(|two| (0..row).map(move |x| [x, x + row].map(|at| two.get(at).copied().unwrap_or_default())))
+            .flat_map(|[a, b]| {
+                // Few enough shades that the file stays small, too close to be told apart.
+                let shade = (i16::from(a) + i16::from(b)) / 8 * 4;
+                let ink = if shade > 0 { dark } else { light };
                 let a = f32::from(shade.unsigned_abs()) / 127.0;
                 [0, 1, 2].map(|k| (f32::from(look[k]) * (1.0 - a) + f32::from(ink[k]) * a).round().clamp(0.0, 255.0) as u8)
             })
             .collect()
+    }
+
+    /// How much of a part [`Pattern::photo`] covers, along and across the grain, in mm.
+    #[must_use]
+    pub fn photo_tile_mm(self) -> [f64; 2] {
+        let [along, across] = self.tile_mm();
+        [along, 2.0 * across]
     }
 }
 
@@ -307,7 +328,10 @@ mod tests {
             assert!(mean > 0.01 && mean < 0.4, "{pattern:?}: {mean}");
             let look = [190, 146, 92];
             assert_eq!(pattern.overlay(look).len(), shades.len() * 4);
-            let full = pattern.colours(look);
+            let full = pattern.photo(look);
+            assert_eq!(full.len(), shades.len() * 3);
+            let row = 3 * SIZE[0] as usize;
+            assert_eq!(full[..row], full[full.len() - row..], "its two halves mirror each other");
             let average = |k: usize| full.iter().skip(k).step_by(3).map(|c| f64::from(*c)).sum::<f64>() / shades.len() as f64;
             assert!((0..3).all(|k| (average(k) - f64::from(look[k])).abs() < 45.0), "{pattern:?}");
         }

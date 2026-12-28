@@ -49,6 +49,19 @@ impl Board {
             [dot(from, self.along), dot(from, self.across) + through]
         }
     }
+
+    /// A picture laid flat on the board's face, `tile` mm of it along and across the grain (less
+    /// than 0: the other way round), begun `start` of a picture before the middle: its origin and
+    /// its two sides.
+    #[must_use]
+    pub fn frame(&self, tile: [f64; 2], start: [f64; 2]) -> [[f64; 3]; 3] {
+        let [u, v] = [scaled(self.along, tile[0]), scaled(self.across, tile[1])];
+        [
+            sub(self.center, add(scaled(u, start[0]), scaled(v, start[1]))),
+            u,
+            v,
+        ]
+    }
 }
 
 /// How far the points reach along `axis`: from, to.

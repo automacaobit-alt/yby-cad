@@ -6,10 +6,14 @@ use std::sync::Arc;
 
 use cad_geom::det::DetMath;
 use serde_json::{Value, json};
-use solidcraft_doc::render_settings::RenderSetup;
-use solidcraft_doc::render_surface::{MAX_SURFACE_BINDINGS, SavedSurface, SurfaceBindings};
+use solidcraft_doc::render_settings::{RenderSettings, RenderSetup};
+use solidcraft_doc::render_surface::{
+    EmbeddedSurfaceKind, EmbeddedSurfaceSource, MAX_SURFACE_BINDINGS, SavedSurface, SurfaceBindings, SurfaceSource,
+};
+use solidcraft_doc::render_texture_resources::{TextureProvenance, TextureResource, TextureResources};
 use solidcraft_geom::prelude::*;
-use solidcraft_render::{ProductMesh, ProductScene, job::textures::PlanarFrame};
+use solidcraft_render::{ProductMesh, ProductScene, job::textures::PlanarFrame, stage::StagePanel};
+use solidcraft_viewport::pattern::{self, Pattern};
 use solidcraft_viewport::{Camera, UpAxis};
 
 use crate::params::bad;
@@ -32,22 +36,102 @@ const LENS: f64 = 0.5;
 /// How many times the design's size the ground reaches: past the edges of the picture.
 const GROUND: f64 = 60.0;
 
-/// The surface of the render library a finish shows, and how much larger than life its pattern is.
-fn surface(finish: PhotoFinish) -> Option<(&'static str, f64)> {
+/// What a body is made of in the photo.
+#[derive(Clone, Copy, PartialEq)]
+enum Material {
+    /// A wood or a stone in a colour, as the working view shows it.
+    Pattern(Pattern, [u8; 3]),
+    /// A surface of the render library.
+    Library(&'static str),
+}
+
+fn finish(finish: PhotoFinish) -> Option<Material> {
     Some(match finish {
         PhotoFinish::Own => return None,
-        PhotoFinish::Oak => ("SURF-027", 2.0),
-        PhotoFinish::Walnut => ("SURF-028", 2.0),
-        PhotoFinish::Beech => ("SURF-029", 2.0),
-        PhotoFinish::Birch => ("SURF-030", 2.0),
-        PhotoFinish::Mdf => ("SURF-032", 1.0),
-        PhotoFinish::WhitePaint => ("SURF-013", 1.0),
-        PhotoFinish::BlackPaint => ("SURF-014", 1.0),
-        PhotoFinish::BrushedSteel => ("SURF-001", 1.0),
-        PhotoFinish::Aluminium => ("SURF-007", 1.0),
-        PhotoFinish::WhitePlastic => ("SURF-044", 1.0),
-        PhotoFinish::BlackPlastic => ("SURF-019", 1.0),
+        PhotoFinish::Oak => Material::Pattern(Pattern::Oak, [190, 146, 92]),
+        PhotoFinish::Walnut => Material::Pattern(Pattern::Walnut, [110, 76, 50]),
+        PhotoFinish::Beech => Material::Pattern(Pattern::Beech, [212, 168, 124]),
+        PhotoFinish::Birch => Material::Pattern(Pattern::Birch, [226, 200, 156]),
+        PhotoFinish::Mdf => Material::Pattern(Pattern::Mdf, [196, 164, 120]),
+        PhotoFinish::WhitePaint => Material::Library("SURF-013"),
+        PhotoFinish::BlackPaint => Material::Library("SURF-014"),
+        PhotoFinish::BrushedSteel => Material::Library("SURF-001"),
+        PhotoFinish::Aluminium => Material::Library("SURF-007"),
+        PhotoFinish::WhitePlastic => Material::Library("SURF-044"),
+        PhotoFinish::BlackPlastic => Material::Library("SURF-019"),
     })
+}
+
+/// A bare metal by a word of its look's name, the colour such a look has and its surface.
+const METALS: [(&[&str], [u8; 3], &str); 7] = [
+    (&["stainless", "inox"], [190, 195, 200], "SURF-001"),
+    (&["galvanized", "galvanizado"], [176, 180, 184], "SURF-004"),
+    (&["titanium", "titânio"], [150, 148, 158], "SURF-008"),
+    (&["copper", "cobre"], [204, 122, 80], "SURF-009"),
+    (&["brass", "latão"], [208, 172, 88], "SURF-010"),
+    (&["nickel", "níquel"], [188, 184, 172], "SURF-011"),
+    (&["aluminum", "aluminium", "alumínio"], [206, 209, 214], "SURF-007"),
+];
+
+/// How far a look's colour may be from its metal's, each channel: an anodized one is another.
+const METAL_COLOUR: u8 = 40;
+
+/// The most patterns in as many colours that a photo holds; each adds up to half a megabyte to the
+/// design until the next photo.
+const MOST_PATTERNS: usize = 8;
+
+/// What a body's own look is made of, when its name says more than a colour.
+fn material(look: &str, color: [u8; 3]) -> Option<Material> {
+    if let Some(pattern) = Pattern::of(look) {
+        return Some(Material::Pattern(pattern, color));
+    }
+    let look = look.to_lowercase();
+    let (.., id) = METALS.iter().find(|(words, metal, _)| {
+        look.split(|c: char| !c.is_alphanumeric()).any(|word| words.contains(&word))
+            && metal.iter().zip(&color).all(|(a, b)| a.abs_diff(*b) <= METAL_COLOUR)
+    })?;
+    Some(Material::Library(id))
+}
+
+/// The pattern in this colour as a picture the design keeps.
+fn picture_of(pattern: Pattern, color: [u8; 3]) -> Result<TextureResource> {
+    let mut png = Vec::new();
+    {
+        let mut encoder = png::Encoder::new(&mut png, pattern::SIZE[0], pattern::SIZE[1]);
+        encoder.set_color(png::ColorType::Rgb);
+        encoder.set_depth(png::BitDepth::Eight);
+        // Few colours in no order: a row's bytes themselves pack best.
+        encoder.set_filter(png::Filter::NoFilter);
+        let mut writer = encoder.write_header().map_err(|e| bad(COMMAND, e.to_string()))?;
+        writer.write_image_data(&pattern.photo(color)).map_err(|e| bad(COMMAND, e.to_string()))?;
+    }
+    let provenance =
+        TextureProvenance { author: "SolidCraft".to_owned(), source: format!("Computed pattern: {}", pattern.word()), license: "CC0-1.0".to_owned() };
+    TextureResource::new(png, provenance).map_err(|e| bad(COMMAND, e.to_string()))
+}
+
+/// The material's surface, and how much of a body one copy of its picture covers, across and up it,
+/// in mm. A pattern's picture is added to `pictures`.
+fn surface(material: Material, pictures: &mut TextureResources) -> Result<(SurfaceSource, [f64; 2])> {
+    match material {
+        Material::Pattern(pattern, color) => {
+            let picture = pictures.insert(picture_of(pattern, color)?).map_err(|e| bad(COMMAND, e.to_string()))?;
+            let source = EmbeddedSurfaceSource {
+                kind: EmbeddedSurfaceKind::Embedded,
+                base_color: Some(picture),
+                normal_open_gl: None,
+                roughness: None,
+                metallic: None,
+                flip_v: false,
+            };
+            Ok((SurfaceSource::Embedded(source), pattern.photo_tile_mm()))
+        }
+        Material::Library(id) => {
+            let tile = super::library::item("surfaces", id, COMMAND)?["tile_mm"].clone();
+            let tile = serde_json::from_value(tile).map_err(|e| bad(COMMAND, e.to_string()))?;
+            Ok((super::surface_bindings::source(id, COMMAND)?.into(), tile))
+        }
+    }
 }
 
 /// A scene's light from the render library, its exposure, the ground's colour (linear) and the
@@ -57,14 +141,22 @@ struct Place {
     exposure_ev: f64,
     ground: [f64; 3],
     background: [u8; 3],
+    /// The colour (linear) of the wall behind the design: then the ground is a floor of planks.
+    wall: Option<[f64; 3]>,
 }
 
 fn place(scene: PhotoScene) -> Place {
     match scene {
-        PhotoScene::Studio => Place { light: "HDR-001", exposure_ev: -0.8, ground: [0.5; 3], background: [240, 240, 240] },
-        PhotoScene::Workshop => Place { light: "HDR-010", exposure_ev: -1.3, ground: [0.30, 0.25, 0.20], background: [214, 202, 188] },
-        PhotoScene::Daylight => Place { light: "HDR-015", exposure_ev: -1.0, ground: [0.30, 0.32, 0.34], background: [214, 224, 234] },
-        PhotoScene::Dark => Place { light: "HDR-003", exposure_ev: -1.1, ground: [0.025, 0.03, 0.04], background: [22, 24, 28] },
+        PhotoScene::Studio => Place { light: "HDR-001", exposure_ev: -0.8, ground: [0.5; 3], background: [240, 240, 240], wall: None },
+        PhotoScene::Workshop => Place { light: "HDR-010", exposure_ev: -1.3, ground: [0.30, 0.25, 0.20], background: [214, 202, 188], wall: None },
+        PhotoScene::Daylight => Place { light: "HDR-015", exposure_ev: -1.0, ground: [0.30, 0.32, 0.34], background: [214, 224, 234], wall: None },
+        PhotoScene::Dark => Place { light: "HDR-003", exposure_ev: -1.1, ground: [0.025, 0.03, 0.04], background: [22, 24, 28], wall: None },
+        PhotoScene::Room => {
+            Place { light: "HDR-001", exposure_ev: -1.0, ground: [0.36, 0.22, 0.12], background: [236, 233, 227], wall: Some([0.62, 0.60, 0.56]) }
+        }
+        PhotoScene::Loft => {
+            Place { light: "HDR-010", exposure_ev: -1.0, ground: [0.11, 0.08, 0.06], background: [150, 147, 142], wall: Some([0.24, 0.235, 0.225]) }
+        }
     }
 }
 
@@ -94,20 +186,13 @@ fn see_through(body: &ProductMesh) -> bool {
     body.opacity != 1.0 || body.transmission.is_some() || body.faces.iter().any(|f| f.opacity != 1.0 || f.transmission.is_some())
 }
 
-/// The surface's pattern laid on the body's broad side, its grain along the longest. Each body
-/// takes another part of the pattern, so that two doors side by side are not alike.
-fn frame(body: &ProductMesh, nth: usize, [across, along]: [f64; 2]) -> PlanarFrame {
-    let [(long, _), (middle, _), (thin, _)] = sides(body);
-    let center = body.mesh.bounds().center();
-    let mut origin = [center.x, center.y, center.z];
-    let shift = |step: f64| (nth as f64 * step).fract();
-    origin[middle] += across * shift(0.37);
-    origin[long] += along * shift(0.61);
-    let (mut u, mut v) = ([0.0; 3], [0.0; 3]);
-    // Right-handed about the thin axis, or the relief would show inside out.
-    u[middle] = if (middle + 1) % 3 == long && (long + 1) % 3 == thin { across } else { -across };
-    v[long] = along;
-    PlanarFrame { origin, u, v }
+/// How the body lies ([`cad_geom::board`]): its broad side, and its longest along which a grain runs.
+fn board(body: &ProductMesh) -> Option<cad_geom::board::Board> {
+    let mesh = &body.mesh;
+    cad_geom::board::board(mesh.triangles.iter().filter_map(|t| {
+        let at = |k: usize| mesh.positions.get(*t.get(k)? as usize).map(|p| [p.x, p.y, p.z]);
+        Some([at(0)?, at(1)?, at(2)?])
+    }))
 }
 
 /// The bodies the finish is for: the named ones, else the boards, else all of them.
@@ -142,6 +227,171 @@ fn camera(s: &Session, scene: &ProductScene, input: &PhotoParams, aspect: f64) -
     Ok(camera)
 }
 
+/// What a body has in the photo beside its own colour.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Given {
+    Finish,
+    Own,
+    /// The finish was meant for it, but it keeps its colour.
+    Nothing,
+}
+
+struct Finishes {
+    surfaces: SurfaceBindings,
+    reply: Vec<(String, Given)>,
+}
+
+/// The surfaces of the photo's bodies: the finish asked for on the ones it is for, and on the
+/// others the wood, stone or metal that their own look names. Patterns are added to `pictures`.
+fn finishes(s: &Session, scene: &ProductScene, input: &PhotoParams, pictures: &mut TextureResources) -> Result<Finishes> {
+    let finish = finish(input.finish);
+    let asked = if finish.is_some() { chosen(scene, input.bodies.as_deref())? } else { Vec::new() };
+    let asked: std::collections::HashSet<&str> = asked.into_iter().map(|body| body.name.as_str()).collect();
+    let targets = super::surface_bindings::targets(s, COMMAND)?;
+    let world = s.world_state()?;
+    let mut bodies: Vec<&ProductMesh> = scene.meshes.iter().collect();
+    // The largest first: the ones a photo of very many parts must show.
+    bodies.sort_by(|a, b| {
+        let broad = |body: &ProductMesh| sides(body)[0].1 * sides(body)[1].1;
+        broad(b).total_cmp(&broad(a))
+    });
+    let mut made: Vec<(Material, (SurfaceSource, [f64; 2]))> = Vec::new();
+    let (mut surfaces, mut reply) = (SurfaceBindings::default(), Vec::new());
+    let mut bound = 0;
+    for body in bodies {
+        let wanted = asked.contains(body.name.as_str());
+        let placed = world.body(&body.name);
+        // A look of its own on one of its faces would be lost under the body's.
+        let own = || {
+            let look = body.faces.is_empty().then(|| s.doc.model_body_look(placed?)).flatten()?;
+            material(&look.name, body.color)
+        };
+        let Some(material) = (if wanted { finish } else { own() }) else { continue };
+        let lies = || {
+            let target = targets.iter().find(|(_, name)| **name == body.name).map(|(target, _)| target.clone())?;
+            let inverse = solidcraft_doc::mat_inverse(&placed?.source_transform)?;
+            (!see_through(body) && bound < MAX_SURFACE_BINDINGS).then_some(())?;
+            Some((target, inverse, board(body)?))
+        };
+        let Some((target, inverse, board)) = lies() else {
+            if wanted {
+                reply.push((body.name.clone(), Given::Nothing));
+            }
+            continue;
+        };
+        let at = match made.iter().position(|(known, _)| *known == material) {
+            Some(at) => at,
+            None => {
+                let patterns = made.iter().filter(|(made, _)| matches!(made, Material::Pattern(..))).count();
+                if patterns >= MOST_PATTERNS && matches!(material, Material::Pattern(..)) {
+                    continue;
+                }
+                made.push((material, surface(material, pictures)?));
+                made.len() - 1
+            }
+        };
+        let Some((_, (source, tile))) = made.get(at) else { continue };
+        let start = pattern::start(&body.name);
+        let laid = match material {
+            Material::Pattern(..) => {
+                // As the working view lays it: from the same place, on a picture half as wide.
+                let [origin, u, v] = board.frame(*tile, [start[0], start[1] / 2.0]);
+                PlanarFrame { origin, u, v }
+            }
+            Material::Library(_) => {
+                // A library picture's grain runs up it, and its relief would show inside out on a
+                // left-handed frame.
+                let [across, along] = *tile;
+                let [origin, v, u] = board.frame([along, -across], start);
+                PlanarFrame { origin, u, v }
+            }
+        };
+        let local_frame = super::surface_bindings::transform(laid, &inverse, COMMAND)?;
+        surfaces
+            .set(SavedSurface { target, source: source.clone(), local_frame, normal_strength: 1.0 }, true)
+            .map_err(|e| bad(COMMAND, e.to_string()))?;
+        bound += 1;
+        reply.push((body.name.clone(), if wanted { Given::Finish } else { Given::Own }));
+    }
+    Ok(Finishes { surfaces, reply })
+}
+
+/// Drops the pictures only the photo before this one used, so that a design does not grow with
+/// each photo.
+fn forget_unused(settings: &mut RenderSettings, before: &RenderSettings) {
+    let pictures = |setup: &RenderSetup| -> Vec<_> {
+        let embedded = |source: &SurfaceSource| match source {
+            SurfaceSource::Embedded(source) => source.resources().collect(),
+            SurfaceSource::Builtin(_) => Vec::new(),
+        };
+        setup.surfaces.iter().flat_map(|bound| embedded(&bound.source)).collect()
+    };
+    let used: Vec<_> = settings.setups.values().flat_map(pictures).collect();
+    for old in before.setups.get(PHOTO).map(pictures).unwrap_or_default() {
+        if !used.contains(&old) {
+            settings.texture_resources.remove(&old);
+        }
+    }
+}
+
+fn panel(id: &str, center: [f64; 3], half_u: [f64; 3], half_v: [f64; 3], reflectance: [f64; 3]) -> StagePanel {
+    StagePanel { id: id.to_owned(), center_mm: center, half_u_mm: half_u, half_v_mm: half_v, reflectance_linear: reflectance }
+}
+
+/// How light each plank of a room's floor is, from -1 to 1, in no order one sees.
+const PLANKS: [f64; 21] = [0.1, -0.7, 0.5, -0.2, 0.9, -0.5, 0.3, -0.9, 0.6, 0.0, -0.4, 0.8, -0.6, 0.2, -0.1, 0.7, -0.8, 0.4, -0.3, 1.0, -0.5];
+
+/// A room round the design: a floor of planks and, behind the design as seen from `eye` (how far
+/// the camera is from it, in x and y), a wall with its skirting board. All of it is as large as the
+/// design asks: the room of a wardrobe and the shelf of a hinge.
+fn room(bounds: &Aabb3, eye: [f64; 2], floor: [f64; 3], wall: [f64; 3]) -> Vec<StagePanel> {
+    let (center, size) = (bounds.center(), (bounds.max - bounds.min).len());
+    let reach = (size * GROUND).clamp(1.0, 1e6);
+    // The wall stands across the axis the camera looks along the most, on its far side.
+    let depth = usize::from(eye[1].abs() >= eye[0].abs());
+    let side = 1 - depth;
+    let (low, high, middle) = ([bounds.min.x, bounds.min.y], [bounds.max.x, bounds.max.y], [center.x, center.y]);
+    let away = if eye[depth] > 0.0 { -1.0 } else { 1.0 };
+    // Room behind the design for the skirting board.
+    let face = (if away > 0.0 { high[depth] } else { low[depth] }) + away * size * 0.03;
+    let ground = bounds.min.z - 0.1;
+    let at = |along: f64, deep: f64, up: f64| {
+        let mut p = [0.0, 0.0, up];
+        p[side] = along;
+        p[depth] = deep;
+        p
+    };
+    let (width, long) = (size * 0.13, size * 6.0);
+    let row = width * PLANKS.len() as f64 * 0.5;
+    let deep = face - away * long;
+    let shade = |by: f64| floor.map(|c| (c * by).clamp(0.0, 1.0));
+    // What shows between the planks.
+    let mut panels =
+        vec![panel("ground", at(middle[side], middle[depth], ground - size * 0.001), at(reach, 0.0, 0.0), at(0.0, reach, 0.0), shade(0.25))];
+    for (nth, light) in PLANKS.iter().enumerate() {
+        let along = middle[side] - row + width * (nth as f64 + 0.5);
+        panels.push(panel(
+            &format!("plank_{nth}"),
+            at(along, deep, ground),
+            at(width * 0.494, 0.0, 0.0),
+            at(0.0, long, 0.0),
+            shade(1.0 + 0.12 * light),
+        ));
+    }
+    for (id, way) in [("floor_left", -1.0), ("floor_right", 1.0)] {
+        let half = reach * 0.5;
+        panels.push(panel(id, at(middle[side] + way * (row + half), deep, ground), at(half, 0.0, 0.0), at(0.0, long, 0.0), floor));
+    }
+    let (tall, skirting, thick) = (size * 1.9, size * 0.045, size * 0.012);
+    let front = face - away * thick;
+    let white = [0.8, 0.8, 0.78];
+    panels.push(panel("wall", at(middle[side], face, ground + tall), at(reach, 0.0, 0.0), at(0.0, 0.0, tall), wall));
+    panels.push(panel("skirting", at(middle[side], front, ground + skirting), at(reach, 0.0, 0.0), at(0.0, 0.0, skirting), white));
+    let top = at(middle[side], (face + front) * 0.5, ground + 2.0 * skirting);
+    panels.push(panel("skirting_top", top, at(reach, 0.0, 0.0), at(0.0, thick * 0.5, 0.0), white));
+    panels
+}
+
 pub(super) fn prepare(s: &mut Session, params: &Value) -> Result<Value> {
     super::library::require_bundled(COMMAND)?;
     let input: PhotoParams = match params {
@@ -157,46 +407,23 @@ pub(super) fn prepare(s: &mut Session, params: &Value) -> Result<Value> {
     let place = place(input.scene);
     let light = super::library::hdr_resource(place.light, COMMAND)?;
 
-    let (mut finished, mut left_out) = (Vec::new(), Vec::new());
-    let mut surfaces = SurfaceBindings::default();
-    if let Some((id, larger)) = surface(input.finish) {
-        let mut bodies = chosen(&scene, input.bodies.as_deref())?;
-        // The largest first: the ones a photo of very many parts must show.
-        bodies.sort_by(|a, b| {
-            let broad = |body: &ProductMesh| sides(body)[0].1 * sides(body)[1].1;
-            broad(b).total_cmp(&broad(a))
-        });
-        bodies.dedup_by(|a, b| a.name == b.name);
-        let tile: [f64; 2] =
-            serde_json::from_value(super::library::item("surfaces", id, COMMAND)?["tile_mm"].clone()).map_err(|e| bad(COMMAND, e.to_string()))?;
-        let tile = tile.map(|side| side * larger);
-        let source = super::surface_bindings::source(id, COMMAND)?;
-        let targets = super::surface_bindings::targets(s, COMMAND)?;
-        let world = s.world_state()?;
-        for (nth, body) in bodies.into_iter().enumerate() {
-            let target = targets.iter().find(|(_, name)| **name == body.name).map(|(target, _)| target.clone());
-            let placed = world.body(&body.name).and_then(|placed| solidcraft_doc::mat_inverse(&placed.source_transform));
-            let (Some(target), Some(inverse), false) = (target, placed, see_through(body) || finished.len() >= MAX_SURFACE_BINDINGS) else {
-                left_out.push(body.name.clone());
-                continue;
-            };
-            let local_frame = super::surface_bindings::transform(frame(body, nth, tile), &inverse, COMMAND)?;
-            let bound = SavedSurface { target, source: source.clone().into(), local_frame, normal_strength: 1.0 };
-            surfaces.set(bound, true).map_err(|e| bad(COMMAND, e.to_string()))?;
-            finished.push(body.name.clone());
-        }
-    }
+    let mut settings = (*s.doc.render).clone();
+    let finishes = finishes(s, &scene, &input, &mut settings.texture_resources)?;
+    let named = |kind: Given| finishes.reply.iter().filter(|(_, k)| *k == kind).map(|(name, _)| name.clone()).collect::<Vec<_>>();
+    let (finished, own_material, left_out) = (named(Given::Finish), named(Given::Own), named(Given::Nothing));
 
     let (center, low) = (scene.bounds.center(), scene.bounds.min.z);
     let size = (scene.bounds.max - scene.bounds.min).len();
     // From below, the ground would hide the design.
     let ground = camera.up == UpAxis::Z && camera.frame.is_none() && camera.eye().z > low + size * 0.01;
     let reach = (size * GROUND).clamp(1.0, 1e6);
-    let stage = if ground {
-        json!([{"id": "ground", "center_mm": [center.x, center.y, low - 0.1], "half_u_mm": [reach, 0.0, 0.0], "half_v_mm": [0.0, reach, 0.0],
-            "reflectance_linear": place.ground}])
-    } else {
-        json!([])
+    let stage = match place.wall {
+        _ if !ground => json!([]),
+        Some(wall) => {
+            let eye = camera.eye();
+            json!(room(&scene.bounds, [eye.x - center.x, eye.y - center.y], place.ground, wall))
+        }
+        None => json!([panel("ground", [center.x, center.y, low - 0.1], [reach, 0.0, 0.0], [0.0, reach, 0.0], place.ground)]),
     };
     let read = |value: Value| -> Result<RenderSetup> { serde_json::from_value(value).map_err(|e| bad(COMMAND, e.to_string())) };
     let mut setup = read(json!({
@@ -208,16 +435,17 @@ pub(super) fn prepare(s: &mut Session, params: &Value) -> Result<Value> {
         }},
     }))?;
     setup.camera = camera;
-    setup.surfaces = surfaces;
+    setup.surfaces = finishes.surfaces;
     setup.validate().map_err(|e| bad(COMMAND, e.to_string()))?;
-    let resolved = super::surface_bindings::resolve(s, &scene, &setup.surfaces, COMMAND)?;
-    super::textures::validate_targets(&scene, &resolved, COMMAND)?;
 
-    let mut settings = (*s.doc.render).clone();
     settings.resources.insert(light).map_err(|e| bad(COMMAND, e.to_string()))?;
     settings.setups.insert(PHOTO.to_owned(), setup);
+    forget_unused(&mut settings, &s.doc.render);
     settings.validate().map_err(|e| bad(COMMAND, e.to_string()))?;
-    let reply = super::typed_reply(COMMAND, PhotoReady { setup: PHOTO.to_owned(), width, height, finished, left_out, param_warnings: Vec::new() })?;
+    let reply = super::typed_reply(
+        COMMAND,
+        PhotoReady { setup: PHOTO.to_owned(), width, height, finished, own_material, left_out, param_warnings: Vec::new() },
+    )?;
     if settings != *s.doc.render {
         s.doc_mut().render = Arc::new(settings);
     }
@@ -250,7 +478,7 @@ mod tests {
         assert_eq!(finished, ["Door", "Side"], "a foot is no board");
         let setup = s.doc.render.setups.get(PHOTO).unwrap().clone();
         for bound in setup.surfaces.iter() {
-            assert!(bound.local_frame.v[2].abs() > 100.0, "the grain runs up the tallest side: {bound:?}");
+            assert!(bound.local_frame.u[2].abs() > 100.0, "the grain runs up the tallest side: {bound:?}");
         }
         assert!(setup.camera.fov > 0.0 && !setup.stage.is_empty());
         assert_eq!(s.execute("inspect.measure", &json!({})).unwrap(), shape);
@@ -283,7 +511,7 @@ mod tests {
             let ready = s.execute(COMMAND, &json!({"finish": finish, "bodies": ["Foot"]})).unwrap();
             assert_eq!(ready["finished"].as_array().unwrap().len(), usize::from(finish != "own"), "{finish}");
         }
-        for scene in ["studio", "workshop", "daylight", "dark"] {
+        for scene in ["studio", "workshop", "daylight", "dark", "room", "loft"] {
             for quality in ["draft", "good", "best"] {
                 s.execute(COMMAND, &json!({"finish": "white_paint", "scene": scene, "quality": quality})).unwrap();
                 s.execute("render.preflight", &json!({"setup": PHOTO})).unwrap_or_else(|e| panic!("{scene}, {quality}: {e}"));
@@ -292,6 +520,41 @@ mod tests {
         assert_eq!(s.doc.render.setups.len(), 1, "one setup, written again");
         assert!(s.execute(COMMAND, &json!({"finish": "oak", "bodies": ["Nothing"]})).is_err());
         assert!(Session::new().execute(COMMAND, &json!({})).is_err(), "an empty design has no photo");
+    }
+
+    /// A body in a wood's or a metal's look has that material in the photo, laid as the working
+    /// view lays it, beside bodies given a finish; the pictures of the photo before go.
+    #[test]
+    fn a_part_s_own_look_is_its_material_in_the_photo() {
+        let mut s = cupboard();
+        for (body, look) in [("Side", "Wood - Walnut"), ("Door", "Stone - White Marble"), ("Foot", "Stainless Steel - Brushed")] {
+            s.execute("appearance.assign", &json!({"bodies": [body], "appearance": look})).unwrap();
+        }
+        let ready = s.execute(COMMAND, &json!({"scene": "room"})).unwrap();
+        assert_eq!((&ready["finished"], ready["own_material"].as_array().unwrap().len()), (&json!([]), 3));
+        assert_eq!(s.doc.render.texture_resources.len(), 2);
+        assert!(s.doc.render.texture_resources.total_bytes() < 2_000_000, "{}", s.doc.render.texture_resources.total_bytes());
+        s.execute("render.preflight", &json!({"setup": PHOTO})).unwrap();
+        let ready = s.execute(COMMAND, &json!({"finish": "oak", "bodies": ["Door"]})).unwrap();
+        assert_eq!((&ready["finished"], ready["own_material"].as_array().unwrap().len()), (&json!(["Door"]), 2));
+        assert_eq!(s.doc.render.texture_resources.len(), 1, "the marble is not in this photo");
+        // A painted look has no material of its own, nor has a metal's name in another colour.
+        assert!(material("Paint - Gloss White", [246, 246, 244]).is_none());
+        assert!(material("Aluminum - Anodized Blue", [52, 92, 160]).is_none());
+        assert!(material("Copper", [204, 122, 80]) == Some(Material::Library("SURF-009")));
+    }
+
+    /// The wall stands behind the design whichever side the photo is taken from, clear of it.
+    #[test]
+    fn a_room_s_wall_is_behind_the_design() {
+        let bounds = Aabb3 { min: Vec3::new(0.0, -20.0, -100.0), max: Vec3::new(800.0, 560.0, 720.0) };
+        for (eye, axis, beyond) in [([300.0, -2000.0], 1, 560.0), ([0.0, 2000.0], 1, -20.0), ([2000.0, 10.0], 0, 0.0), ([-2000.0, 900.0], 0, 800.0)] {
+            let panels = room(&bounds, eye, [0.36, 0.22, 0.12], [0.6; 3]);
+            assert!(panels.len() <= solidcraft_render::stage::MAX_STAGE_PANELS);
+            let wall = panels.iter().find(|p| p.id == "wall").unwrap();
+            assert_eq!(wall.center_mm[axis] > beyond, eye[axis] < 0.0, "{eye:?}: {wall:?}");
+            assert!(panels.iter().all(|p| p.separated_from(bounds).unwrap()), "{eye:?}");
+        }
     }
 
     #[test]
