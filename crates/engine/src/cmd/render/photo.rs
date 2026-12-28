@@ -457,7 +457,7 @@ mod tests {
     use super::*;
 
     fn cupboard() -> Session {
-        let mut s = Session::new();
+        let mut s = Session::default();
         for (name, [length, width, height], corner) in
             [("Side", [15, 550, 720], [0, 0, 0]), ("Door", [400, 15, 720], [15, -15, 0]), ("Foot", [40, 40, 100], [0, 0, -100])]
         {
@@ -519,7 +519,7 @@ mod tests {
         }
         assert_eq!(s.doc.render.setups.len(), 1, "one setup, written again");
         assert!(s.execute(COMMAND, &json!({"finish": "oak", "bodies": ["Nothing"]})).is_err());
-        assert!(Session::new().execute(COMMAND, &json!({})).is_err(), "an empty design has no photo");
+        assert!(Session::default().execute(COMMAND, &json!({})).is_err(), "an empty design has no photo");
     }
 
     /// A body in a wood's or a metal's look has that material in the photo, laid as the working
