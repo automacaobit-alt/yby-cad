@@ -445,7 +445,7 @@ mod tests {
                     "corner_bracket" => {
                         let leg = size.parse::<f64>().unwrap();
                         assert!(near(sides[0], leg) && near(sides[1], 16.0) && near(sides[2], leg), "{sides:?}");
-                        let made = bodies[0].mesh().mass_properties().unwrap().volume;
+                        let made = bodies[0].mesh().measure().volume;
                         let volume = 16.0 * (4.0 * leg - 4.0) - if leg < 40.0 { 2.0 } else { 4.0 } * std::f64::consts::PI * 2.25 * 2.25 * 2.0;
                         assert!((made - volume).abs() < 0.02 * volume, "{leg}: {made}");
                     }

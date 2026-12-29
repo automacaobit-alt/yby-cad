@@ -567,7 +567,9 @@ mod tests {
         s.execute("render.preflight", &json!({"setup": PHOTO})).unwrap();
         let ready = s.execute(COMMAND, &json!({"finish": "oak", "bodies": ["Door"]})).unwrap();
         assert_eq!((&ready["finished"], ready["own_material"].as_array().unwrap().len()), (&json!(["Door"]), 2));
-        assert_eq!(s.doc.render.texture_resources.len(), 1, "the marble is not in this photo");
+        let mut pictures: Vec<&str> = s.doc.render.texture_resources.iter().map(|(_, picture)| picture.provenance().source.as_str()).collect();
+        pictures.sort_unstable();
+        assert_eq!(pictures, [Pattern::Oak, Pattern::Walnut].map(|p| format!("Computed pattern: {}", p.word())), "the marble is not in this photo");
         // A painted look has no material of its own, nor has a metal's name in another colour.
         assert!(material("Paint - Gloss White", [246, 246, 244]).is_none());
         assert!(material("Aluminum - Anodized Blue", [52, 92, 160]).is_none());
