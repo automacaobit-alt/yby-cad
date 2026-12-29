@@ -139,7 +139,7 @@ pub fn show_column(ui: &mut egui::Ui, row: &Row, rect: Rect) -> Out {
     }
     // Each tab keeps its own place.
     let salt = ("ribbon_column", row.groups.first().map(|g| g.key.to_owned()));
-    let scrolled = ui.scope_builder(egui::UiBuilder::new().max_rect(tools), |ui| {
+    let end = ui.scope_builder(egui::UiBuilder::new().max_rect(tools), |ui| {
         ui.set_clip_rect(ui.clip_rect().intersect(tools));
         egui::ScrollArea::vertical()
             .id_salt(salt)
@@ -157,12 +157,11 @@ pub fn show_column(ui: &mut egui::Ui, row: &Row, rect: Rect) -> Out {
                     }
                     draw_group(ui, row, (gi, group), place, &mut out);
                 }
+                all.bottom()
             })
-            .state
-            .offset
-            .y
+            .inner
     });
-    if overflows && scrolled.inner + tools.height() < total - 1.0 {
+    if overflows && end.inner > tools.bottom() + 1.0 {
         dropdown_arrow(&painter, pos2(tools.center().x, tools.bottom() + MORE_BELOW / 2.0), t.text_dim);
         solidcraft_ui_registry::publish_handle("ribbon:more_below", pos2(tools.center().x, tools.bottom() + MORE_BELOW / 2.0));
     }
