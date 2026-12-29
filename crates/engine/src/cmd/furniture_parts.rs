@@ -1,5 +1,5 @@
-//! Furniture hardware for `parts.insert`: cup hinges, drawer slides, handles, knobs, shelf pins, cam
-//! fittings, feet and wooden dowels. Each is a plain envelope drawn from the sizes the trade shares
+//! Furniture hardware for `parts.insert`: cup hinges, drawer slides, sliding door tracks, handles,
+//! knobs, shelf pins, cam fittings, confirmat screws, corner brackets, feet and wooden dowels. Each is a plain envelope drawn from the sizes the trade shares
 //! (a 35 mm cup, rows of holes 32 mm apart, a 45 mm slide), of no maker's own design, to place and
 //! count hardware with.
 //!
@@ -10,15 +10,18 @@
 //! - a handle's bar runs along x, its two screws as far on either side of the origin;
 //! - a foot stands down −z from the board it carries; a cam and a pin go into the board, down −z;
 //! - a push latch goes into the board's front edge, down −z, and its tip stands out as far as the
-//!   closed door is kept from the cupboard, which is how far a touch presses the door in.
+//!   closed door is kept from the cupboard, which is how far a touch presses the door in;
+//! - a door track runs along +x, half its width at the origin, its channels open towards +z;
+//! - a corner bracket's one leg lies on z = 0 along +x, the other stands on x = 0 along +z;
+//! - a confirmat screw goes in down −z, its head flush with the board.
 
 use serde_json::{Value, json};
 
-use super::{Foot, Shape, cyl, first_length, need_size, revolve, run};
+use super::{Foot, Head, Shape, cyl, first_length, need_size, revolve, run};
 use crate::{Result, Session};
 
 /// The families: (id, name, standard), as `parts.library` lists them.
-pub(super) const FAMILIES: [(&str, &str, &str); 16] = [
+pub(super) const FAMILIES: [(&str, &str, &str); 20] = [
     ("cup_hinge_full", "Cup hinge, door over the side", ""),
     ("cup_hinge_half", "Cup hinge, two doors on one side", ""),
     ("cup_hinge_inset", "Cup hinge, door between the sides", ""),
@@ -28,10 +31,14 @@ pub(super) const FAMILIES: [(&str, &str, &str); 16] = [
     ("cup_hinge_free_half", "Cup hinge without spring, two doors on one side", ""),
     ("cup_hinge_free_inset", "Cup hinge without spring, door between the sides", ""),
     ("drawer_slide_push", "Push-to-open drawer slide", ""),
+    ("door_track_top", "Sliding door track, top, two doors", ""),
+    ("door_track_bottom", "Sliding door track, bottom, two doors", ""),
     ("bar_handle", "Bar handle", ""),
     ("knob", "Round knob", ""),
     ("shelf_pin", "Shelf pin", ""),
     ("cam_fitting", "Cam fitting", ""),
+    ("confirmat_screw", "Confirmat screw", ""),
+    ("corner_bracket", "Corner bracket", ""),
     ("furniture_foot", "Furniture foot", ""),
     ("wooden_dowel", "Wooden dowel", ""),
     ("castor", "Castor", ""),
@@ -56,6 +63,22 @@ const SLIDE_LENGTHS: [f64; 8] = [250.0, 300.0, 350.0, 400.0, 450.0, 500.0, 550.0
 /// A slide's height and how far it stands off the side, in mm.
 const SLIDE: (f64, f64) = (45.0, 12.7);
 
+/// The lengths a door track is sold in, in mm; it is cut to any other.
+const TRACK_LENGTHS: [f64; 7] = [1000.0, 1200.0, 1500.0, 1800.0, 2000.0, 2500.0, 3000.0];
+/// A door track's width, the wall of its channels and the height of the top and the bottom one, in
+/// mm. Each of its two channels takes a door 18 mm thick or less.
+const TRACK: (f64, f64, f64, f64) = (45.0, 1.5, 30.0, 8.0);
+
+/// Confirmat screws, in mm: thread, head, the hex key and how deep it goes in.
+const CONFIRMAT: [(f64, f64, f64, f64); 3] = [(5.0, 8.0, 3.0, 2.5), (6.3, 10.0, 4.0, 3.0), (7.0, 10.0, 4.0, 3.0)];
+const CONFIRMAT_SIZES: [f64; 3] = [5.0, 6.3, 7.0];
+const CONFIRMAT_LENGTHS: [f64; 4] = [40.0, 50.0, 60.0, 70.0];
+
+/// The legs of the corner brackets, in mm.
+const BRACKETS: [f64; 4] = [25.0, 30.0, 40.0, 50.0];
+/// A corner bracket's width, thickness and screw holes, in mm.
+const BRACKET: (f64, f64, f64) = (16.0, 2.0, 4.5);
+
 /// A push latch: its barrel, how deep it goes in, its tip and how far that stands out, in mm.
 const LATCH: (f64, f64, f64, f64) = (10.0, 50.0, 6.0, 3.0);
 
@@ -78,6 +101,14 @@ pub(super) enum Hardware {
     },
     Slide {
         len: f64,
+    },
+    /// A sliding door's track; `top` is the one its doors hang in or are guided by.
+    Track {
+        len: f64,
+        top: bool,
+    },
+    Bracket {
+        leg: f64,
     },
     Handle {
         spacing: f64,
@@ -106,6 +137,9 @@ fn sizes(family: &str) -> &'static [f64] {
     match family {
         _ if overlay(family).is_some() => &[CUP.0],
         "drawer_slide" | "drawer_slide_push" => &[SLIDE.0],
+        "door_track_top" | "door_track_bottom" => &[TRACK.0],
+        "confirmat_screw" => &CONFIRMAT_SIZES,
+        "corner_bracket" => &BRACKETS,
         "push_latch" => &[LATCH.0],
         "bar_handle" => &HANDLES,
         "knob" => &KNOBS,
@@ -132,6 +166,8 @@ pub(super) fn canonical_size(family: &str, size: &str) -> Option<String> {
 pub(super) fn lengths(family: &str) -> Option<&'static [f64]> {
     match family {
         "drawer_slide" | "drawer_slide_push" => Some(&SLIDE_LENGTHS),
+        "door_track_top" | "door_track_bottom" => Some(&TRACK_LENGTHS),
+        "confirmat_screw" => Some(&CONFIRMAT_LENGTHS),
         "wooden_dowel" => Some(&DOWEL_LENGTHS),
         _ => None,
     }
@@ -141,6 +177,7 @@ pub(super) fn lengths(family: &str) -> Option<&'static [f64]> {
 pub(super) fn material(family: &str) -> &'static str {
     match family {
         "bar_handle" | "knob" => "Stainless Steel",
+        "door_track_top" | "door_track_bottom" => "Aluminum",
         "furniture_foot" | "push_latch" => "ABS Plastic",
         "wooden_dowel" => "Oak",
         _ => "Steel",
@@ -159,6 +196,10 @@ pub(super) fn label(family: &str) -> Option<&'static str> {
         "cup_hinge_free_half" => "Free Cup Hinge Half Overlay",
         "cup_hinge_free_inset" => "Free Cup Hinge Inset",
         "drawer_slide_push" => "Push Drawer Slide",
+        "door_track_top" => "Door Track Top",
+        "door_track_bottom" => "Door Track Bottom",
+        "confirmat_screw" => "Confirmat Screw",
+        "corner_bracket" => "Corner Bracket",
         "bar_handle" => "Bar Handle",
         "knob" => "Knob",
         "shelf_pin" => "Shelf Pin",
@@ -176,6 +217,13 @@ pub(super) fn rows(family: &str) -> Vec<Value> {
         let mut row = match family {
             "push_latch" => json!({"d": size, "drill_depth": LATCH.1, "projection": LATCH.3}),
             "drawer_slide" | "drawer_slide_push" => json!({"height": SLIDE.0, "thickness": SLIDE.1}),
+            "door_track_top" => json!({"width": TRACK.0, "height": TRACK.2}),
+            "door_track_bottom" => json!({"width": TRACK.0, "height": TRACK.3}),
+            "confirmat_screw" => {
+                let (_, head, key, deep) = confirmat(size);
+                json!({"d": size, "head_diameter": head, "socket": key, "socket_depth": deep})
+            }
+            "corner_bracket" => json!({"height": size, "width": BRACKET.0, "thickness": BRACKET.1}),
             "bar_handle" => json!({"hole_spacing": size, "outer": HANDLE.0, "projection": HANDLE.1}),
             "knob" => json!({"outer": size, "projection": knob_height(size)}),
             "shelf_pin" => json!({"d": size}),
@@ -189,6 +237,11 @@ pub(super) fn rows(family: &str) -> Vec<Value> {
         row
     };
     sizes(family).iter().map(|size| row(*size)).collect()
+}
+
+/// The confirmat screw of a listed thread.
+fn confirmat(d: f64) -> (f64, f64, f64, f64) {
+    CONFIRMAT.into_iter().find(|row| row.0 == d).unwrap_or(CONFIRMAT[2])
 }
 
 /// How high a cam is, in mm.
@@ -217,6 +270,17 @@ pub(super) fn shape(family: &str, size: &str, length: Option<f64>) -> Option<std
         "cam_fitting" => Hardware::Cam,
         "furniture_foot" => Hardware::Stand { h: size },
         "castor" => Hardware::Castor { d: size },
+        "door_track_top" | "door_track_bottom" => Hardware::Track { len: length.unwrap_or(2000.0), top: family == "door_track_top" },
+        "corner_bracket" => Hardware::Bracket { leg: size },
+        "confirmat_screw" => {
+            let (d, dk, key, deep) = confirmat(size);
+            let len = length.unwrap_or(50.0);
+            if len < 20.0 {
+                return Some(Err(format!("a confirmat screw is at least 20 mm long (it is {len} mm)")));
+            }
+            let head = Head::Countersunk { dk, k: (dk - d) / 2.0, rim: 0.0 };
+            return Some(Ok(Shape::Screw { d, pitch: None, len, head, socket: Some((key, deep)), tip: 1.5 }));
+        }
         "wooden_dowel" => {
             let len = length.unwrap_or_else(|| first_length(&DOWEL_LENGTHS, 3.7 * size));
             return Some(Ok(Shape::Rod { d: size, pitch: None, len, socket: None, foot: Foot::Flat { chamfer: 1.0_f64.min(len / 4.0) } }));
@@ -228,7 +292,10 @@ pub(super) fn shape(family: &str, size: &str, length: Option<f64>) -> Option<std
 
 /// The length of a part that comes in several.
 pub(super) fn length(hardware: Hardware) -> Option<f64> {
-    if let Hardware::Slide { len } = hardware { Some(len) } else { None }
+    match hardware {
+        Hardware::Slide { len } | Hardware::Track { len, .. } => Some(len),
+        _ => None,
+    }
 }
 
 /// A box from `low` to `high`, new or joined to the part.
@@ -257,6 +324,37 @@ pub(super) fn build(s: &mut Session, hardware: Hardware, body_name: Option<&str>
             let (half, out) = (SLIDE.0 / 2.0, SLIDE.1);
             block(s, [0.0, -half, 0.0], [len, half, 9.5], "new", body_name)?;
             block(s, [0.0, -13.0, 4.0], [len, 13.0, out], "join", None)
+        }
+        Hardware::Track { len, top } => {
+            let (half, wall) = (TRACK.0 / 2.0, TRACK.1);
+            let high = if top { TRACK.2 } else { TRACK.3 };
+            block(s, [0.0, -half, 0.0], [len, half, high], "new", body_name)?;
+            // The top track is two channels between three walls; the bottom one, two low rails in
+            // the middle of those channels.
+            let mut cut = |from: f64, to: f64| block(s, [-1.0, from, wall], [len + 1.0, to, high + 1.0], "cut", None);
+            if top {
+                cut(wall - half, -wall / 2.0)?;
+                cut(wall / 2.0, half - wall)
+            } else {
+                let (rail, side) = ((half - wall / 2.0) / 2.0, 1.5);
+                cut(-half - 1.0, -rail - side)?;
+                cut(side - rail, rail - side)?;
+                cut(rail + side, half + 1.0)
+            }
+        }
+        Hardware::Bracket { leg } => {
+            let (wide, thick, hole) = BRACKET;
+            block(s, [0.0, -wide / 2.0, 0.0], [leg, wide / 2.0, leg], "new", body_name)?;
+            block(s, [thick, -wide / 2.0 - 1.0, thick], [leg + 1.0, wide / 2.0 + 1.0, leg + 1.0], "cut", None)?;
+            // A leg of 40 mm or more has two screws.
+            let at: &[f64] = if leg < 40.0 { &[0.6] } else { &[0.4, 0.8] };
+            for at in at.iter().map(|share| share * leg) {
+                for (base, axis) in [([at, 0.0, -1.0], [0, 0, 1]), ([-1.0, 0.0, at], [1, 0, 0])] {
+                    let hole = json!({"diameter": format!("{hole} mm"), "height": format!("{} mm", thick + 2.0), "base": base, "axis": axis, "operation": "cut"});
+                    run(s, "solid.cylinder", hole)?;
+                }
+            }
+            Ok(())
         }
         Hardware::Handle { spacing } => {
             let (d, out) = HANDLE;
@@ -336,6 +434,21 @@ mod tests {
                 let sides = [b.max.x - b.min.x, b.max.y - b.min.y, b.max.z - b.min.z];
                 let near = |a: f64, b: f64| (a - b).abs() < 0.1;
                 match family {
+                    "door_track_top" | "door_track_bottom" => {
+                        let high = row["height"].as_f64().unwrap();
+                        assert!(near(sides[0], 2000.0) && near(sides[1], 45.0) && near(sides[2], high) && near(b.min.z, 0.0), "{family}: {sides:?}")
+                    }
+                    "confirmat_screw" => {
+                        let head = row["head_diameter"].as_f64().unwrap();
+                        assert!(near(sides[0], head) && near(b.min.z, -50.0) && near(b.max.z, 0.0), "{size}: {sides:?}")
+                    }
+                    "corner_bracket" => {
+                        let leg = size.parse::<f64>().unwrap();
+                        assert!(near(sides[0], leg) && near(sides[1], 16.0) && near(sides[2], leg), "{sides:?}");
+                        let made = bodies[0].mesh().mass_properties().unwrap().volume;
+                        let volume = 16.0 * (4.0 * leg - 4.0) - if leg < 40.0 { 2.0 } else { 4.0 } * std::f64::consts::PI * 2.25 * 2.25 * 2.0;
+                        assert!((made - volume).abs() < 0.02 * volume, "{leg}: {made}");
+                    }
                     "push_latch" => assert!(near(sides[0], 10.0) && near(b.min.z, -50.0) && near(b.max.z, 3.0), "{sides:?}"),
                     "drawer_slide" | "drawer_slide_push" => {
                         assert!(near(sides[0], 450.0) && near(sides[1], 45.0) && near(sides[2], 12.7), "{sides:?}")
@@ -366,5 +479,15 @@ mod tests {
         assert!(Session::default().execute("parts.insert", &json!({"family": "knob", "size": "31"})).is_err());
         let r = Session::default().execute("parts.insert", &json!({"family": "drawer_slide", "size": "45", "length": 350})).unwrap();
         assert_eq!(r["name"], "Drawer Slide 45x350");
+        // A track is cut to the cupboard, longer than two meters too, and changed later.
+        let mut s = Session::default();
+        let track = s.execute("parts.insert", &json!({"family": "door_track_top", "size": "45", "length": 2764})).unwrap();
+        assert_eq!(track["name"], "Door Track Top 45x2764");
+        s.execute("parts.resize", &json!({"component": track["component"], "length": 1800})).unwrap();
+        let b = s.model.state().bodies[0].mesh().bounds();
+        assert!((b.max.x - b.min.x - 1800.0).abs() < 0.1, "{b:?}");
+        let screw = json!({"family": "confirmat_screw", "size": "7", "length": 70});
+        assert_eq!(Session::default().execute("parts.insert", &screw).unwrap()["name"], "Confirmat Screw 7x70");
+        assert!(Session::default().execute("parts.insert", &json!({"family": "confirmat_screw", "size": "7", "length": 5})).is_err());
     }
 }

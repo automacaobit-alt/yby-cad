@@ -67,8 +67,8 @@ pub static COMMANDS: &[CommandSpec] = &[
          shoulder_screw | hex_bolt_gost | socket_head_cap_screw_gost | set_screw_gost | set_screw_cone | set_screw_dog | hex_nut_gost | hex_nut_thin_gost | washer_gost | washer_large_gost | \
          dowel_pin_gost | hex_cap_screw_inch | hex_nut_inch | washer_sae | washer_uss | washer_narrow, also iso_7092, din_433, narrow_washer, iso_4035, iso_2338 | \
          wood_screw | tee_nut | furniture hardware: cup_hinge_full | cup_hinge_half | cup_hinge_inset | drawer_slide | push_latch | cup_hinge_free_full | \
-         cup_hinge_free_half | cup_hinge_free_inset | drawer_slide_push | bar_handle | knob | shelf_pin | \
-         cam_fitting | furniture_foot | castor | wooden_dowel); size? (\"M6\", \"608\" or \"683ZZ\" for bearings, \"1/2-13 UNC\" for inch screws and nuts, \
+         cup_hinge_free_half | cup_hinge_free_inset | drawer_slide_push | door_track_top | door_track_bottom | bar_handle | knob | shelf_pin | \
+         cam_fitting | confirmat_screw | corner_bracket | furniture_foot | castor | wooden_dowel); size? (\"M6\", \"608\" or \"683ZZ\" for bearings, \"1/2-13 UNC\" for inch screws and nuts, \
          \"1/2\" for inch washers, \"4\" for a 4 mm wood screw; left out with at or picks: the size the first picked hole was made for — the screw the hole is tapped for, else the largest that fits it, \"parts.hole_size\" asks the same); \
          length? (mm, inch parts too; screws, bolts, set screws, pins, wood screws; a tee nut's overall height, one of its size's; default a standard length near 2.5 d, a tee nut's lowest height); \
          at?: [x,y,z] on a hole's rim or wall (the part seats on the hole's face with a rigid joint, head on the picked face and \
@@ -2494,7 +2494,10 @@ fn part_name(family: &str, size: &str, sh: &Shape) -> String {
             format!("{} {}", label(family), size_with_length(family, size, *len))
         }
         Shape::TeeNut { h, .. } => format!("{} {}", label(family), size_with_length(family, size, *h)),
-        Shape::Furniture(furniture::Hardware::Slide { len }) => format!("{} {}", label(family), size_with_length(family, size, *len)),
+        Shape::Furniture(hardware) => {
+            let size = furniture::length(*hardware).map_or_else(|| size.to_string(), |len| size_with_length(family, size, len));
+            format!("{} {size}", label(family))
+        }
         _ => format!("{} {size}", label(family)),
     }
 }
@@ -2509,7 +2512,7 @@ fn identity(family: &str, size: &str, sh: &Shape, mode: ThreadMode) -> (String, 
     let size = match sh {
         Shape::Screw { len, .. } | Shape::Rod { len, .. } | Shape::Shoulder { len, .. } => size_with_length(family, size, *len),
         Shape::TeeNut { h, .. } => size_with_length(family, size, *h),
-        Shape::Furniture(furniture::Hardware::Slide { len }) => size_with_length(family, size, *len),
+        Shape::Furniture(hardware) => furniture::length(*hardware).map_or_else(|| size.to_string(), |len| size_with_length(family, size, len)),
         _ => size.to_string(),
     };
     let plain_shank =
@@ -2733,7 +2736,7 @@ fn length_param(p: &Value, cmd: &str) -> Result<Option<f64>> {
     match p.get("length") {
         None | Some(Value::Null) => Ok(None),
         Some(_) => {
-            let l = num(p, "length").filter(|l| l.is_finite() && *l > 0.0 && *l <= 2000.0).ok_or_else(|| bad(cmd, "`length` must be 0…2000 mm"))?;
+            let l = num(p, "length").filter(|l| l.is_finite() && *l > 0.0 && *l <= 6000.0).ok_or_else(|| bad(cmd, "`length` must be 0…6000 mm"))?;
             Ok(Some(l))
         }
     }

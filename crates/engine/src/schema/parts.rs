@@ -37,7 +37,7 @@ pub struct PartsInsertParams {
     /// cup_hinge_full, cup_hinge_half, cup_hinge_inset, drawer_slide, bar_handle, knob, shelf_pin,
     /// cam_fitting, furniture_foot, castor or wooden_dowel; to open with a touch: push_latch,
     /// cup_hinge_free_full, cup_hinge_free_half, cup_hinge_free_inset (no spring) or
-    /// drawer_slide_push.
+    /// drawer_slide_push; also door_track_top, door_track_bottom, confirmat_screw or corner_bracket.
     #[serde(deserialize_with = "family")]
     pub family: String,
     /// The size, as `parts.library` lists it: `M6`, `608` or `683ZZ` for a bearing, `1/2-13 UNC` for an
@@ -330,16 +330,16 @@ fn size_schema(_: &mut SchemaGenerator) -> Schema {
 }
 
 /// A part's length, as the handler reads it: `null` is the default, else above 0 and at most
-/// 2000 mm.
+/// 6000 mm.
 fn length<'de, D: Deserializer<'de>>(d: D) -> Result<Option<f64>, D::Error> {
     match Value::deserialize(d)? {
         Value::Null => Ok(None),
         v => v
             .as_f64()
             .and_then(params::finite)
-            .filter(|l| *l > 0.0 && *l <= 2000.0)
+            .filter(|l| *l > 0.0 && *l <= 6000.0)
             .map(Some)
-            .ok_or_else(|| D::Error::custom(whole("`length` must be 0…2000 mm"))),
+            .ok_or_else(|| D::Error::custom(whole("`length` must be 0…6000 mm"))),
     }
 }
 
@@ -348,7 +348,7 @@ fn length_schema(_: &mut SchemaGenerator) -> Schema {
         "description": "For screws, bolts, set screws, pins and wood screws: the length in mm, inch parts too (default: a standard length near 2.5 diameters); for a tee nut, its overall height, one of its size's (default: the lowest).",
         "type": ["number", "null"],
         "exclusiveMinimum": 0,
-        "maximum": 2000
+        "maximum": 6000
     })
 }
 
