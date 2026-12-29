@@ -1,7 +1,7 @@
 //! The pattern of a material that is not one plain colour: a wood's grain, concrete, granite,
-//! marble. It is found by the name of the look a body wears ([`Pattern::of`]) and baked on the CPU
-//! into a picture that repeats and holds only how much darker or lighter than the look's own colour
-//! the material is at each place. A wood stained grey or green so has a grey or green grain, and
+//! marble, cloth, leather. It is found by the name of the look a body wears ([`Pattern::of`]) and
+//! baked on the CPU into a picture that repeats and holds only how much darker or lighter than the
+//! look's own colour the material is at each place. A wood stained grey or green so has a grey or green grain, and
 //! the working view and a photo show the same one.
 //!
 //! `s` runs along the grain and `t` across it. The picture's ends along the grain meet, and it is
@@ -28,10 +28,25 @@ pub enum Pattern {
     Concrete,
     Granite,
     Marble,
+    /// A plain weave: one thread over, one under.
+    Fabric,
+    /// A pile that lies one way here and another there.
+    Velvet,
+    /// Pressed wool: short fibres lying every way.
+    Felt,
+    /// Small pebbles with creases between them.
+    Leather,
+    /// Leather with rows of small holes.
+    Perforated,
 }
 
 /// The words of a look's name that say its pattern, the ones that say most first.
-const WORDS: [(&[&str], Pattern); 10] = [
+const WORDS: [(&[&str], Pattern); 15] = [
+    (&["perforated", "perfurado"], Pattern::Perforated),
+    (&["felt", "feltro", "wool", "lã"], Pattern::Felt),
+    (&["leather", "couro", "courino", "corino", "courvin"], Pattern::Leather),
+    (&["velvet", "veludo", "suede", "camurça"], Pattern::Velvet),
+    (&["fabric", "tecido", "linen", "linho", "cotton", "algodão", "canvas", "lona", "nylon", "náilon"], Pattern::Fabric),
     (&["mdf", "mdp"], Pattern::Mdf),
     (&["walnut", "nogueira", "teak", "teca", "imbuia", "wenge"], Pattern::Walnut),
     (&["beech", "faia", "cherry", "cerejeira"], Pattern::Beech),
@@ -43,6 +58,15 @@ const WORDS: [(&[&str], Pattern); 10] = [
     (&["marble", "mármore", "marmore"], Pattern::Marble),
     (&["wood", "madeira"], Pattern::Oak),
 ];
+
+/// From one thread of a cloth to the next, in mm: thick enough to be seen in a photo of a chair.
+const THREAD: f32 = 2.5;
+
+/// The size of leather's pebbles, in mm.
+const PEBBLE: f32 = 4.0;
+
+/// From one hole of perforated leather to the next, in mm.
+const HOLES: f32 = 5.0;
 
 /// What a wood's grain is made of.
 struct Grain {
@@ -80,7 +104,7 @@ pub fn start(name: &str) -> [f64; 2] {
 }
 
 impl Pattern {
-    pub const ALL: [Pattern; 9] = [
+    pub const ALL: [Pattern; 14] = [
         Pattern::Oak,
         Pattern::Walnut,
         Pattern::Beech,
@@ -90,6 +114,11 @@ impl Pattern {
         Pattern::Concrete,
         Pattern::Granite,
         Pattern::Marble,
+        Pattern::Fabric,
+        Pattern::Velvet,
+        Pattern::Felt,
+        Pattern::Leather,
+        Pattern::Perforated,
     ];
 
     /// The pattern a look of this name has, in English or Portuguese; `None` for a plain one.
@@ -113,6 +142,11 @@ impl Pattern {
             Pattern::Concrete => "Concrete",
             Pattern::Granite => "Granite",
             Pattern::Marble => "Marble",
+            Pattern::Fabric => "Fabric",
+            Pattern::Velvet => "Velvet",
+            Pattern::Felt => "Felt",
+            Pattern::Leather => "Leather",
+            Pattern::Perforated => "Perforated Leather",
         }
     }
 
@@ -124,6 +158,9 @@ impl Pattern {
             Pattern::Mdf | Pattern::Granite => [300.0, 300.0],
             Pattern::Concrete => [800.0, 800.0],
             Pattern::Marble => [1000.0, 1000.0],
+            Pattern::Fabric | Pattern::Felt => [200.0, 200.0],
+            Pattern::Velvet => [600.0, 600.0],
+            Pattern::Leather | Pattern::Perforated => [320.0, 320.0],
         }
     }
 
@@ -138,6 +175,28 @@ impl Pattern {
         let corner = |dx: i32, dy: i32| level((low[0] as i32 + dx).rem_euclid(round as i32), low[1] as i32 + dy, seed);
         let mix = |a: f32, b: f32, t: f32| a + (b - a) * t;
         2.0 * mix(mix(corner(0, 0), corner(1, 0), f[0]), mix(corner(0, 1), corner(1, 1), f[0]), f[1]) - 1.0
+    }
+
+    /// How near `p`, in mm, is to a crease between two of leather's pebbles, and to a pebble's
+    /// middle, 0 to 1 each. A pebble is what lies nearest to one of the points strewn about.
+    fn pebbles(self, p: [f32; 2]) -> (f32, f32) {
+        let round = (self.tile_mm()[0] as f32 / PEBBLE).round() as i32;
+        let at = p.map(|mm| mm / PEBBLE);
+        let cell = at.map(|at| at.floor() as i32);
+        let (mut nearest, mut next) = (f32::MAX, f32::MAX);
+        for x in cell[0] - 1..=cell[0] + 1 {
+            for y in cell[1] - 1..=cell[1] + 1 {
+                let point = [63, 64].map(|seed| level(x.rem_euclid(round), y, seed));
+                let to = [x as f32 + point[0] - at[0], y as f32 + point[1] - at[1]];
+                let away = (to[0] * to[0] + to[1] * to[1]).sqrt();
+                if away < nearest {
+                    (nearest, next) = (away, nearest);
+                } else {
+                    next = next.min(away);
+                }
+            }
+        }
+        (1.0 - smoothstep(0.0, 0.22, next - nearest), 1.0 - smoothstep(0.0, 0.6, nearest))
     }
 
     /// How dark (above 0) or light (below) the material is at `p`, in mm along and across the
@@ -177,6 +236,36 @@ impl Pattern {
                 let strength = smoothstep(-0.7, 0.6, round(130.0, 45));
                 let cloud = 0.12 * smoothstep(0.0, 0.9, round(170.0, 48));
                 return 0.62 * strength * vein([420.0, 130.0], 46, 0.10) + 0.30 * vein([210.0, 75.0], 47, 0.10) + cloud;
+            }
+            Pattern::Fabric => {
+                // The picture holds an even number of threads, so its ends meet over and under.
+                let threads = p.map(|at| at / THREAD);
+                let [across_warp, across_weft] = threads.map(|at| 2.0 * (at - at.floor()) - 1.0).map(|side| side * side);
+                let warp_above = (threads[0].floor() + threads[1].floor()).rem_euclid(2.0) < 0.5;
+                // The thread above is dark at its two edges and where it dips under the next.
+                let (edge, dip, tone) = if warp_above {
+                    (across_weft, across_warp, noise(p, [70.0, THREAD], 51))
+                } else {
+                    (across_warp, across_weft, noise(p, [THREAD, 70.0], 52))
+                };
+                return 0.42 * edge + 0.20 * dip - 0.22 + 0.13 * tone + 0.05 * round(1.0, 53) + 0.04 * round(60.0, 54);
+            }
+            Pattern::Velvet => return 0.15 * noise(p, [110.0, 60.0], 55) + 0.10 * noise(p, [36.0, 22.0], 56) + 0.07 * noise(p, [2.2, 1.4], 57),
+            Pattern::Felt => {
+                // Each fibre bends its own way, or it would look woven.
+                let bent = [p[0] + 5.0 * round(9.0, 71) + 1.5 * round(3.0, 72), p[1] + 5.0 * round(9.0, 73) + 1.5 * round(3.0, 74)];
+                let fibres = noise(bent, [6.0, 0.9], 75) + noise(bent, [0.9, 6.0], 76);
+                return 0.13 * fibres + 0.12 * round(1.0, 77) + 0.05 * round(14.0, 78);
+            }
+            Pattern::Perforated => {
+                // A whole number of holes goes round the picture, so the rows run on.
+                let from_middle = p.map(|at| (at / HOLES - (at / HOLES).floor() - 0.5) * HOLES);
+                let away = (from_middle[0] * from_middle[0] + from_middle[1] * from_middle[1]).sqrt();
+                return 0.85 * (1.0 - smoothstep(0.7, 1.1, away)) + 0.04 * round(1.4, 79) + 0.05 * round(90.0, 66) - 0.04;
+            }
+            Pattern::Leather => {
+                let (crease, inside) = self.pebbles([p[0] + 1.2 * round(9.0, 61), p[1] + 1.2 * round(9.0, 62)]);
+                return 0.50 * crease * (0.75 + 0.25 * round(40.0, 65)) - 0.16 * inside + 0.07 * round(90.0, 66) - 0.02;
             }
         };
         let g = Grain { ring_mm, ring, fibre, pore, band, wander };
@@ -219,7 +308,9 @@ impl Pattern {
     fn inks(self, look: [u8; 3]) -> [[u8; 3]; 2] {
         let [red, green, blue] = look.map(f32::from);
         // The darks of a wood or a stone are warmer than it: its blue goes first.
-        let dark = [red * 0.42, green * 0.37, blue * 0.32].map(|c| c as u8);
+        let soft = matches!(self, Pattern::Fabric | Pattern::Velvet | Pattern::Felt | Pattern::Leather | Pattern::Perforated);
+        let warm = if soft { [0.42, 0.40, 0.38] } else { [0.42, 0.37, 0.32] };
+        let dark = [red * warm[0], green * warm[1], blue * warm[2]].map(|c| c as u8);
         // The lights keep its hue, and a dark look's are not washed out.
         let light = [red, green, blue].map(|c| (c * 1.45 + 14.0).min(255.0) as u8);
         let stone = matches!(self, Pattern::Granite | Pattern::Marble);
@@ -289,6 +380,15 @@ mod tests {
             ("Stone - White Marble", Some(Pattern::Marble)),
             ("Mármore preto", Some(Pattern::Marble)),
             ("Concreto", Some(Pattern::Concrete)),
+            ("Leather - Black", Some(Pattern::Leather)),
+            ("Couro caramelo", Some(Pattern::Leather)),
+            ("Couro perfurado", Some(Pattern::Perforated)),
+            ("Feltro cinza", Some(Pattern::Felt)),
+            ("Satin - Champagne", None),
+            ("Vinyl - Black", None),
+            ("Veludo verde", Some(Pattern::Velvet)),
+            ("Fabric - Natural Linen", Some(Pattern::Fabric)),
+            ("Tecido da cadeira", Some(Pattern::Fabric)),
             ("Paint - Red", None),
             ("Soaked Ashtray", None),
             ("", None),
