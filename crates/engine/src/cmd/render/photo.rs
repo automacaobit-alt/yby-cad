@@ -170,6 +170,15 @@ fn picture(quality: PhotoQuality) -> (u32, u32, u32) {
     }
 }
 
+/// How many rays the graphics card gives each pixel: more than the processor, in a fraction of its time.
+fn card_rays(quality: PhotoQuality) -> u32 {
+    match quality {
+        PhotoQuality::Draft => 16,
+        PhotoQuality::Good => 32,
+        PhotoQuality::Best => 64,
+    }
+}
+
 /// A body's sides along the world axes, the longest first, each with its axis.
 fn sides(body: &ProductMesh) -> [(usize, f64); 3] {
     let b = body.mesh.bounds();
@@ -427,13 +436,21 @@ pub(super) fn prepare(s: &mut Session, params: &Value) -> Result<Value> {
         None => json!([panel("ground", [center.x, center.y, low - 0.1], [reach, 0.0, 0.0], [0.0, reach, 0.0], place.ground)]),
     };
     let read = |value: Value| -> Result<RenderSetup> { serde_json::from_value(value).map_err(|e| bad(COMMAND, e.to_string())) };
-    let mut setup = read(json!({
-        "width": width, "height": height, "exposure_ev": place.exposure_ev, "background": place.background, "stage": stage,
-        "job": {"method": "cpu_raytrace", "options": {
+    let turn = super::library::hdr_rotation(0.35, COMMAND)?;
+    let job = if input.graphics_card.unwrap_or(false) {
+        json!({"method": "gpu_path", "options": {
+            "samples": card_rays(input.quality), "max_depth": 4, "seed": 81, "denoise": true, "tone_map": "aces_fitted",
+            "hdr": {"resource": light.id(), "intensity": 1.0, "rotation_rad": turn, "assume_linear_srgb": true},
+        }})
+    } else {
+        json!({"method": "cpu_raytrace", "options": {
             "budget": "studio", "path": {"max_depth": 4}, "progressive": {"samples_per_pixel": rays, "seed": 81}, "denoise": true,
             "output": {"tone_map": "aces_fitted"}, "lights": [], "punctual_lights": [], "area_lights": [],
-            "hdr": {"resource": light.id(), "intensity": 1.0, "rotation_rad": super::library::hdr_rotation(0.35, COMMAND)?, "samples": 16},
-        }},
+            "hdr": {"resource": light.id(), "intensity": 1.0, "rotation_rad": turn, "samples": 16},
+        }})
+    };
+    let mut setup = read(json!({
+        "width": width, "height": height, "exposure_ev": place.exposure_ev, "background": place.background, "stage": stage, "job": job,
     }))?;
     setup.camera = camera;
     setup.surfaces = finishes.surfaces;
@@ -524,6 +541,12 @@ mod tests {
             }
         }
         assert_eq!(s.doc.render.setups.len(), 1, "one setup, written again");
+        // For the graphics card, the same picture of another method.
+        let by_processor = s.doc.render.setups[PHOTO].clone();
+        s.execute(COMMAND, &json!({"finish": "white_paint", "scene": "loft", "quality": "best", "graphics_card": true})).unwrap();
+        let by_card = s.doc.render.setups[PHOTO].clone();
+        assert!(matches!(by_card.job, Some(solidcraft_doc::render_job::RenderJob::GpuPath { .. })));
+        assert_eq!(RenderSetup { job: by_processor.job.clone(), ..by_card }, by_processor);
         assert!(s.execute(COMMAND, &json!({"finish": "oak", "bodies": ["Nothing"]})).is_err());
         assert!(Session::default().execute(COMMAND, &json!({})).is_err(), "an empty design has no photo");
     }

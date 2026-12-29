@@ -974,7 +974,7 @@ fn render_uses_typed_cpu_setups_from_scripts_and_saved_designs() {
                 .arg(&saved)
                 .args(["--setup", "Portable setup", "--out"])
                 .arg(&overridden)
-                .args(["--width", "12", "--height", "8", "--exposure", "1.25", "--legacy-memory-admission"])
+                .args(["--width", "12", "--height", "8", "--exposure", "1.25", "--legacy-memory-admission", "--progress"])
                 .env("SOLIDCRAFT_GPU", "must-not-be-read-for-cpu")
                 .output()
                 .unwrap(),

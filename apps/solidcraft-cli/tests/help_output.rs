@@ -217,6 +217,7 @@ fn render_help_keeps_the_registered_gpu_request_controls() {
             "--environment",
             "--tone-map",
             "--legacy-memory-admission",
+            "--progress",
         ] {
             assert!(stdout.contains(flag), "{args:?} lost {flag}: {stdout}");
         }

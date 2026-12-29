@@ -1,9 +1,12 @@
 //! Complete headless image-job workflow through the same engine commands as the UI/MCP.
+use std::io::Write;
+use std::time::{Duration, Instant};
+
 use serde_json::{Value, json};
 use solidcraft_engine::{
     Session,
     doc::render_settings::{RenderJob, RenderSetup},
-    render::job::{CpuHost, JobId, NativeMemoryPolicy, Phase, ToneMap},
+    render::job::{CpuHost, ErrorCode, JobHandle, JobId, JobStatus, NativeMemoryPolicy, Phase, ToneMap},
 };
 
 /// Only explicit runtime CLI flags are stored here. A typed setup owns these
@@ -76,6 +79,7 @@ pub fn run(args: &[String]) -> Result<(), String> {
     let mut runtime = RuntimeOptions::default();
     let mut memory_policy = NativeMemoryPolicy::AvailableRam;
     let mut overwrite = false;
+    let mut progress = false;
     let mut timeout = 120u64;
     let mut i = 1;
     while let Some(arg) = args.get(i) {
@@ -83,6 +87,7 @@ pub fn run(args: &[String]) -> Result<(), String> {
             "--progressive" => runtime.progressive = true,
             "--transparent" => runtime.transparent = true,
             "--overwrite" => overwrite = true,
+            "--progress" => progress = true,
             "--legacy-memory-admission" => memory_policy = NativeMemoryPolicy::SoftwarePoolOnly,
             "--out" | "--setup" | "--width" | "--height" | "--timeout" | "--samples" | "--max-depth" | "--seed" | "--exposure" | "--lighting"
             | "--tone-map" | "--environment" => {
@@ -152,7 +157,7 @@ pub fn run(args: &[String]) -> Result<(), String> {
     // This command only waits for the job and exports its final image: a GPU job publishes no
     // provisional passes. Set after the hosts (installing one starts the job registry afresh).
     session.set_render_final_images_only(needs_gpu);
-    let rendered = render(&mut session, params, setup.is_none(), &out, overwrite, timeout);
+    let rendered = render(&mut session, params, setup.is_none(), &out, overwrite, timeout, progress);
     // The process exits next: a worker still dropping a GPU job, cancelled at the timeout or
     // done, races the driver's exit handlers (a crash on Linux with NVIDIA, #26384).
     if let Some(host) = gpu_host
@@ -163,9 +168,32 @@ pub fn run(args: &[String]) -> Result<(), String> {
     rendered
 }
 
+/// Wait for the job as `render` does with `progress`.
+fn wait_telling(handle: &JobHandle, timeout: u64) -> Result<JobStatus, String> {
+    let start = Instant::now();
+    loop {
+        match handle.wait_timeout(Duration::from_millis(500)) {
+            Err(e) if e.code == ErrorCode::TimedOut && start.elapsed().as_secs() < timeout => {
+                let now = handle.status().map_err(|e| e.to_string())?.progress;
+                writeln!(std::io::stderr(), "progress {} {}", now.done, now.total).map_err(|e| format!("nobody follows the render: {e}"))?;
+            }
+            ended => return ended.map_err(|e| e.to_string()),
+        }
+    }
+}
+
 /// Capture the scene, render it (with a fitted camera when `fit_camera`), and export the image to
-/// `out`, waiting at most `timeout` seconds for the job.
-fn render(session: &mut Session, mut params: Value, fit_camera: bool, out: &str, overwrite: bool, timeout: u64) -> Result<(), String> {
+/// `out`, waiting at most `timeout` seconds for the job. With `progress`, stderr gets a line
+/// `progress DONE TOTAL` twice a second meanwhile, and the job ends once nobody reads them.
+fn render(
+    session: &mut Session,
+    mut params: Value,
+    fit_camera: bool,
+    out: &str,
+    overwrite: bool,
+    timeout: u64,
+    progress: bool,
+) -> Result<(), String> {
     session.execute("render.scene", &json!({})).map_err(|e| e.to_string())?;
     if fit_camera {
         let camera = if let Some(camera) = session.camera {
@@ -182,11 +210,12 @@ fn render(session: &mut Session, mut params: Value, fit_camera: bool, out: &str,
     let started = session.execute("render.start", &params).map_err(|e| e.to_string())?;
     let id: JobId = serde_json::from_value(started["job"].clone()).map_err(|e| e.to_string())?;
     let handle = session.render_job_handle(id).map_err(|e| e.to_string())?;
-    let status = match handle.wait_timeout(std::time::Duration::from_secs(timeout)) {
+    let waited = if progress { wait_telling(&handle, timeout) } else { handle.wait_timeout(Duration::from_secs(timeout)).map_err(|e| e.to_string()) };
+    let status = match waited {
         Ok(status) => status,
         Err(e) => {
             let _ = session.execute("render.cancel", &json!({"job":id}));
-            return Err(e.to_string());
+            return Err(e);
         }
     };
     if status.progress.phase != Phase::Completed {

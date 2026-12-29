@@ -1,8 +1,10 @@
 //! The Realistic Photo window: what the parts are made of, where they stand and how fine the
 //! picture is, then the photo as it forms and a button to save it. `appearance.photo` prepares it
-//! and `render.start` takes it, off the window's thread. `ui.start` of `appearance.photo` (its
+//! and `render.start` takes it, off the window's thread; where the graphics card can, it takes the
+//! photo instead, in a process of its own (`photo_apart`). `ui.start` of `appearance.photo` (its
 //! ribbon button) opens it.
 
+use std::sync::Arc;
 use std::time::Duration;
 
 use serde_json::{Value, json};
@@ -23,9 +25,21 @@ const QUALITIES: [&str; 3] = ["draft", "good", "best"];
 /// How often the photo is looked at while it forms.
 const LOOK: Duration = Duration::from_millis(300);
 
+/// Who takes a photo.
+#[cfg_attr(target_arch = "wasm32", allow(dead_code))]
+enum Work {
+    /// The processor, as a render job of this design.
+    Job(JobId),
+    /// The graphics card, in a process of its own.
+    #[cfg(not(target_arch = "wasm32"))]
+    Apart(crate::photo_apart::Apart),
+    /// The graphics card took it: the PNG file's bytes.
+    Taken(Arc<Vec<u8>>),
+}
+
 /// A photo being taken, or taken.
 struct Shot {
-    job: JobId,
+    work: Work,
     /// The window's time when it started, in seconds.
     started: f64,
     /// How much of it is done, 0 to 1.
@@ -41,8 +55,11 @@ pub struct PhotoWindow {
     quality: usize,
     whole: bool,
     shot: Option<Shot>,
-    /// The last picture shown and which pass of which photo it is (`None`: the finished one).
-    picture: Option<(JobId, Option<u64>, egui::TextureHandle)>,
+    /// The last picture shown and which pass of which render job it is (`None`: the finished one,
+    /// and the graphics card's).
+    picture: Option<(Option<JobId>, Option<u64>, egui::TextureHandle)>,
+    /// The graphics card failed at a photo: the processor takes them from then on.
+    by_processor: bool,
     error: Option<String>,
 }
 
@@ -57,6 +74,7 @@ pub fn open(app: &mut SolveApp) {
         whole: true,
         shot: None,
         picture: None,
+        by_processor: false,
         error: None,
     });
 }
@@ -69,9 +87,10 @@ pub fn close(app: &mut SolveApp) {
 }
 
 fn give_up(app: &mut SolveApp, d: &PhotoWindow) {
-    if let Some(shot) = d.shot.as_ref().filter(|shot| !shot.finished) {
+    // The graphics card's process ends as its shot is dropped.
+    if let Some(Shot { work: Work::Job(job), finished: false, .. }) = &d.shot {
         // It may have ended meanwhile: then there is nothing to give up.
-        let _ = app.run("render.cancel", json!({"job": shot.job}));
+        let _ = app.run("render.cancel", json!({"job": job}));
     }
 }
 
@@ -107,26 +126,83 @@ fn request(app: &SolveApp, d: &PhotoWindow) -> Value {
     asked
 }
 
+/// Have the graphics card take the photo, from a copy: the design itself gets no render setup.
+#[cfg(not(target_arch = "wasm32"))]
+fn take_apart(app: &SolveApp, mut asked: Value) -> Result<crate::photo_apart::Apart, String> {
+    asked["graphics_card"] = json!(true);
+    let mut copy = app.session.scratch();
+    let ready = copy.execute(COMMAND, &asked).map_err(|e| e.to_string())?;
+    crate::photo_apart::start(copy.doc.clone(), ready["setup"].as_str().unwrap_or_default().to_owned())
+}
+
 fn take(app: &mut SolveApp, d: &mut PhotoWindow, now: f64) {
     let asked = request(app, d);
+    #[cfg(not(target_arch = "wasm32"))]
+    if !d.by_processor && crate::photo_apart::possible(app) {
+        match take_apart(app, asked.clone()) {
+            Ok(apart) => {
+                d.shot = Some(Shot { work: Work::Apart(apart), started: now, done: 0.0, finished: false });
+                d.error = None;
+                return;
+            }
+            Err(e) => log::warn!("the graphics card takes no photo: {e}"),
+        }
+    }
     let started = app
         .run(COMMAND, asked)
         .and_then(|ready| app.run("render.start", json!({"setup": ready["setup"]})))
         .and_then(|started| serde_json::from_value::<JobId>(started["job"].clone()).map_err(|e| e.to_string()));
     match started {
         Ok(job) => {
-            d.shot = Some(Shot { job, started: now, done: 0.0, finished: false });
+            d.shot = Some(Shot { work: Work::Job(job), started: now, done: 0.0, finished: false });
             d.error = None;
         }
         Err(e) => d.error = Some(e),
     }
 }
 
+/// Bring the graphics card's photo up to date. Whether it could not take it.
+#[cfg(not(target_arch = "wasm32"))]
+fn follow_apart(ctx: &egui::Context, d: &mut PhotoWindow) -> bool {
+    use crate::photo_apart::Told;
+    let Some(shot) = &mut d.shot else { return false };
+    let Work::Apart(apart) = &shot.work else { return false };
+    let mut ended = None;
+    while let Some(told) = apart.next() {
+        match told {
+            Told::Share(share) => shot.done = shot.done.max(share),
+            Told::Done(png) => ended = Some(decode_photo(ctx, &png).map(|image| (png, image))),
+            Told::Failed(e) => ended = Some(Err(e)),
+        }
+    }
+    match ended {
+        None => ctx.request_repaint_after(LOOK),
+        Some(Ok((png, image))) => {
+            (shot.work, shot.done, shot.finished) = (Work::Taken(Arc::new(png)), 1.0, true);
+            d.picture = Some((None, None, ctx.load_texture("sc_photo", image, egui::TextureOptions::LINEAR)));
+        }
+        Some(Err(e)) => {
+            log::warn!("the graphics card could not take the photo: {e}");
+            return true;
+        }
+    }
+    false
+}
+
+/// A whole photo from its file's bytes, whatever its size.
+#[cfg(not(target_arch = "wasm32"))]
+fn decode_photo(ctx: &egui::Context, png: &[u8]) -> Result<egui::ColorImage, String> {
+    let (width, height) =
+        image::ImageReader::with_format(std::io::Cursor::new(png), image::ImageFormat::Png).into_dimensions().map_err(|e| e.to_string())?;
+    let limits = solidcraft_engine::render::RenderLimits::default();
+    crate::render_workspace::decode_render_image(png, width, height, limits, ctx.input(|i| i.max_texture_side))
+}
+
 /// Bring the photo up to date: how far it is, and its newest picture.
 fn follow(app: &SolveApp, ctx: &egui::Context, d: &mut PhotoWindow) {
     let Some(shot) = &mut d.shot else { return };
-    let job = shot.job;
-    if shot.finished && matches!(&d.picture, Some((shown, None, _)) if *shown == job) {
+    let Work::Job(job) = shot.work else { return };
+    if shot.finished && matches!(&d.picture, Some((shown, None, _)) if *shown == Some(job)) {
         return;
     }
     let looked = (|| -> Result<(), String> {
@@ -144,14 +220,14 @@ fn follow(app: &SolveApp, ctx: &egui::Context, d: &mut PhotoWindow) {
             (None, decode(ctx, frame.png(), &frame.info, limits)?)
         } else if let Some(preview) = handle.preview().map_err(|e| e.to_string())? {
             let pass = Some(u64::from(preview.info.frame_sequence));
-            if matches!(&d.picture, Some((shown, seen, _)) if *shown == job && *seen == pass) {
+            if matches!(&d.picture, Some((shown, seen, _)) if *shown == Some(job) && *seen == pass) {
                 return Ok(());
             }
             (pass, decode(ctx, preview.png(), &preview.info.frame, limits)?)
         } else {
             return Ok(());
         };
-        d.picture = Some((job, pass, ctx.load_texture("sc_photo", image, egui::TextureOptions::LINEAR)));
+        d.picture = Some((Some(job), pass, ctx.load_texture("sc_photo", image, egui::TextureOptions::LINEAR)));
         Ok(())
     })();
     if let Err(e) = looked {
@@ -217,6 +293,9 @@ fn body(ui: &mut egui::Ui, d: &mut PhotoWindow, now: f64) -> Asked {
     let button = |key, label| PairButton { key, label, icon: None };
     match &d.shot {
         Some(shot) if !shot.finished => {
+            if d.by_processor {
+                ui_kit::text(ui, tr!("photo.by_processor"), Text::Note("photo_by_processor"));
+            }
             ui_kit::progress(ui, "photo_progress", shot.done);
             let left = remaining(shot, now);
             ui_kit::text(ui, left.as_deref().unwrap_or(tr!("photo.taking")), Text::Note("photo_left"));
@@ -231,7 +310,13 @@ fn body(ui: &mut egui::Ui, d: &mut PhotoWindow, now: f64) -> Asked {
     asked
 }
 
-fn save(app: &mut SolveApp, job: JobId) {
+/// What `Save Photo…` writes: a render job's picture, or a photo the graphics card took.
+enum Photo {
+    Job(JobId),
+    File(Arc<Vec<u8>>),
+}
+
+fn save(app: &mut SolveApp, photo: Photo) {
     let name = format!("{} - {}.png", crate::cut_list::design_name(app), solidcraft_ui_text::tr_label("Realistic Photo"));
     let document = app.session.document_id.clone();
     app.pick_save(&name, &["png"], move |app, path| {
@@ -241,7 +326,11 @@ fn save(app: &mut SolveApp, job: JobId) {
             return;
         }
         // The file dialog has already asked about a file that is there.
-        if let Err(e) = app.run("render.export", json!({"job": job, "path": path, "overwrite": true})) {
+        let written = match &photo {
+            Photo::Job(job) => app.run("render.export", json!({"job": job, "path": path, "overwrite": true})).map(drop),
+            Photo::File(png) => solidcraft_engine::io::vfs::write(&path, png).map_err(|e| e.to_string()),
+        };
+        if let Err(e) = written {
             app.set_status(e, true);
         }
     });
@@ -254,6 +343,11 @@ pub fn show(app: &mut SolveApp, ctx: &egui::Context) {
         return;
     }
     let now = ctx.input(|i| i.time);
+    #[cfg(not(target_arch = "wasm32"))]
+    if follow_apart(ctx, &mut d) {
+        d.by_processor = true;
+        take(app, &mut d, now);
+    }
     follow(app, ctx, &mut d);
     let mut asked = Asked::default();
     let closed = ui_kit::Window::new(egui::Id::unique("sc_photo"), "camera", solidcraft_ui_text::tr_label("Realistic Photo"))
@@ -272,7 +366,12 @@ pub fn show(app: &mut SolveApp, ctx: &egui::Context) {
     } else if asked.save
         && let Some(shot) = &d.shot
     {
-        save(app, shot.job);
+        match &shot.work {
+            Work::Job(job) => save(app, Photo::Job(*job)),
+            Work::Taken(png) => save(app, Photo::File(png.clone())),
+            #[cfg(not(target_arch = "wasm32"))]
+            Work::Apart(_) => {}
+        }
     }
     if !closed {
         app.photo = Some(d);
@@ -324,7 +423,7 @@ mod tests {
     fn the_time_left_follows_how_long_the_photo_has_taken() {
         crate::i18n::install();
         let job = JobId { session: 1, serial: 1, generation: 1 };
-        let shot = |done| Shot { job, started: 10.0, done, finished: false };
+        let shot = |done| Shot { work: Work::Job(job), started: 10.0, done, finished: false };
         assert_eq!(remaining(&shot(0.01), 100.0), None);
         assert_eq!(remaining(&shot(0.5), 11.0), None);
         assert!(remaining(&shot(0.5), 34.0).unwrap().contains("30"));

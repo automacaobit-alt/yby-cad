@@ -379,6 +379,8 @@ pub(crate) mod pen_wheel;
 pub mod pencil;
 pub mod personal_sheet_rules;
 pub mod photo;
+#[cfg(not(target_arch = "wasm32"))]
+pub mod photo_apart;
 pub(crate) mod pick_index;
 pub(crate) mod place_gizmo;
 mod plane_resize;

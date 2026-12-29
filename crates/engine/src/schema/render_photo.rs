@@ -76,6 +76,9 @@ pub struct PhotoParams {
     pub camera: Option<Value>,
     /// Move the camera so that the whole design is in the photo. Default true.
     pub whole: Option<bool>,
+    /// Prepare the photo for the graphics card (`gpu_path`), which takes a cleaner one in less time but needs a Vulkan or
+    /// Metal driver. Default false: the processor takes it.
+    pub graphics_card: Option<bool>,
 }
 
 /// What `appearance.photo` returns.
