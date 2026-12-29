@@ -1,5 +1,5 @@
 //! The pattern of a material that is not one plain colour: a wood's grain, concrete, granite,
-//! marble, cloth, leather. It is found by the name of the look a body wears ([`Pattern::of`]) and
+//! marble, cloth, leather, bricks. It is found by the name of the look a body wears ([`Pattern::of`]) and
 //! baked on the CPU into a picture that repeats and holds only how much darker or lighter than the
 //! look's own colour the material is at each place. A wood stained grey or green so has a grey or green grain, and
 //! the working view and a photo show the same one.
@@ -38,10 +38,18 @@ pub enum Pattern {
     Leather,
     /// Leather with rows of small holes.
     Perforated,
+    /// A striped wood: dark, sharp and close.
+    Zebrano,
+    /// Flat bundles of fibres, woven; those lying one way catch the light.
+    Carbon,
+    /// Bricks laid half over half, with mortar between them.
+    Brick,
+    /// Square tiles with grout between them.
+    Tile,
 }
 
 /// The words of a look's name that say its pattern, the ones that say most first.
-const WORDS: [(&[&str], Pattern); 15] = [
+const WORDS: [(&[&str], Pattern); 19] = [
     (&["perforated", "perfurado"], Pattern::Perforated),
     (&["felt", "feltro", "wool", "lã"], Pattern::Felt),
     (&["leather", "couro", "courino", "corino", "courvin"], Pattern::Leather),
@@ -56,7 +64,11 @@ const WORDS: [(&[&str], Pattern); 15] = [
     (&["concrete", "concreto", "cement", "cimento"], Pattern::Concrete),
     (&["granite", "granito", "quartz", "quartzo"], Pattern::Granite),
     (&["marble", "mármore", "marmore"], Pattern::Marble),
+    (&["brick", "bricks", "tijolo", "tijolos"], Pattern::Brick),
+    (&["tile", "tiles", "azulejo", "azulejos"], Pattern::Tile),
+    (&["zebrano", "zebrawood"], Pattern::Zebrano),
     (&["wood", "madeira"], Pattern::Oak),
+    (&["fiber", "fibre", "fibra"], Pattern::Carbon),
 ];
 
 /// From one thread of a cloth to the next, in mm: thick enough to be seen in a photo of a chair.
@@ -67,6 +79,16 @@ const PEBBLE: f32 = 4.0;
 
 /// From one hole of perforated leather to the next, in mm.
 const HOLES: f32 = 5.0;
+
+/// The width of one bundle of carbon fibres, in mm.
+const BUNDLE: f32 = 4.0;
+
+/// From one brick to the next, along and across the courses, and the mortar between them, in mm.
+const BRICK: [f64; 2] = [220.0, 70.0];
+const MORTAR: f32 = 10.0;
+
+/// From one tile to the next, in mm.
+const TILE: f64 = 150.0;
 
 /// What a wood's grain is made of.
 struct Grain {
@@ -104,7 +126,7 @@ pub fn start(name: &str) -> [f64; 2] {
 }
 
 impl Pattern {
-    pub const ALL: [Pattern; 14] = [
+    pub const ALL: [Pattern; 18] = [
         Pattern::Oak,
         Pattern::Walnut,
         Pattern::Beech,
@@ -119,6 +141,10 @@ impl Pattern {
         Pattern::Felt,
         Pattern::Leather,
         Pattern::Perforated,
+        Pattern::Zebrano,
+        Pattern::Carbon,
+        Pattern::Brick,
+        Pattern::Tile,
     ];
 
     /// The pattern a look of this name has, in English or Portuguese; `None` for a plain one.
@@ -147,6 +173,10 @@ impl Pattern {
             Pattern::Felt => "Felt",
             Pattern::Leather => "Leather",
             Pattern::Perforated => "Perforated Leather",
+            Pattern::Zebrano => "Zebrano",
+            Pattern::Carbon => "Carbon Fiber",
+            Pattern::Brick => "Brick",
+            Pattern::Tile => "Tile",
         }
     }
 
@@ -154,13 +184,16 @@ impl Pattern {
     #[must_use]
     pub fn tile_mm(self) -> [f64; 2] {
         match self {
-            Pattern::Oak | Pattern::Walnut | Pattern::Beech | Pattern::Birch | Pattern::Pine => [1200.0, 400.0],
+            Pattern::Oak | Pattern::Walnut | Pattern::Beech | Pattern::Birch | Pattern::Pine | Pattern::Zebrano => [1200.0, 400.0],
             Pattern::Mdf | Pattern::Granite => [300.0, 300.0],
             Pattern::Concrete => [800.0, 800.0],
             Pattern::Marble => [1000.0, 1000.0],
-            Pattern::Fabric | Pattern::Felt => [200.0, 200.0],
+            Pattern::Fabric | Pattern::Felt | Pattern::Carbon => [200.0, 200.0],
             Pattern::Velvet => [600.0, 600.0],
             Pattern::Leather | Pattern::Perforated => [320.0, 320.0],
+            // It ends in the middle of a course, so that its mirror image goes on with whole bricks.
+            Pattern::Brick => [4.0 * BRICK[0], 8.0 * BRICK[1]],
+            Pattern::Tile => [4.0 * TILE, 4.0 * TILE],
         }
     }
 
@@ -263,6 +296,50 @@ impl Pattern {
                 let away = (from_middle[0] * from_middle[0] + from_middle[1] * from_middle[1]).sqrt();
                 return 0.85 * (1.0 - smoothstep(0.7, 1.1, away)) + 0.04 * round(1.4, 79) + 0.05 * round(90.0, 66) - 0.04;
             }
+            Pattern::Zebrano => {
+                let wander = 14.0 * noise(p, [600.0, 90.0], 4) + 3.0 * noise(p, [200.0, 30.0], 5) + 0.6 * noise(p, [60.0, 4.0], 6);
+                let stripe = (p[1] + wander) / 13.0 + noise([p[0], p[1] + wander], [1200.0, 34.0], 7);
+                let at = stripe - stripe.floor();
+                let dark = smoothstep(0.38, 0.62, at) * (1.0 - smoothstep(0.88, 1.0, at));
+                let strength = 0.7 + 0.3 * noise(p, [500.0, 24.0], 8);
+                let fibre = noise(p, [70.0, 0.9], 9) + 0.6 * noise(p, [28.0, 0.5], 10);
+                return 0.95 * strength * (dark - 0.30) + 0.10 * fibre + 0.08 * noise(p, [900.0, 55.0], 12);
+            }
+            Pattern::Carbon => {
+                let bundles = p.map(|at| at / BUNDLE);
+                let [across_warp, across_weft] = bundles.map(|at| 2.0 * (at - at.floor()) - 1.0).map(|side| side * side);
+                let warp_above = (bundles[0].floor() + bundles[1].floor()).rem_euclid(2.0) < 0.5;
+                let (lit, edge, dip, fibres) = if warp_above {
+                    (-0.42, across_weft, across_warp, noise(p, [30.0, 0.7], 81))
+                } else {
+                    (0.22, across_warp, across_weft, noise(p, [0.7, 30.0], 82))
+                };
+                return lit + 0.30 * edge * edge + 0.22 * dip + 0.10 * fibres;
+            }
+            Pattern::Brick => {
+                let [length, height] = BRICK.map(|mm| mm as f32);
+                let course = (p[1] / height + 0.5).floor();
+                let along = p[0] / length + 0.5 * course.rem_euclid(2.0);
+                let x = (along - along.floor() - 0.5) * length;
+                let y = p[1] - course * height;
+                // How far inside the brick's edge, which is not quite straight.
+                let half = [length, height].map(|mm| 0.5 * (mm - MORTAR));
+                let inside = (half[0] - x.abs()).min(half[1] - y.abs()) + 1.6 * round(14.0, 83) + 0.8 * round(4.0, 84);
+                let mortar = 1.0 - smoothstep(-1.0, 1.5, inside);
+                let baked = 0.30 * level((along.floor() as i32).rem_euclid(4), course as i32, 85);
+                let face =
+                    baked + 0.12 * round(40.0, 86) + 0.10 * round(5.0, 87) + 0.05 * round(2.2, 88) + 0.25 * (1.0 - smoothstep(0.0, 5.0, inside));
+                return face * (1.0 - mortar) + mortar * (0.10 * round(5.0, 89) - 0.78);
+            }
+            Pattern::Tile => {
+                let tiles = p.map(|at| at / TILE as f32);
+                let sides = tiles.map(|at| at - at.floor()).map(|at| at.min(1.0 - at) * TILE as f32);
+                let inside = sides[0].min(sides[1]);
+                let grout = 1.0 - smoothstep(1.2, 2.4, inside);
+                let [column, row] = tiles.map(|at| at.floor() as i32);
+                let face = 0.05 * level(column.rem_euclid(4), row, 91) - 0.02 + 0.10 * (1.0 - smoothstep(2.4, 6.0, inside));
+                return 0.72 * grout + (1.0 - grout) * face;
+            }
             Pattern::Leather => {
                 let (crease, inside) = self.pebbles([p[0] + 1.2 * round(9.0, 61), p[1] + 1.2 * round(9.0, 62)]);
                 return 0.50 * crease * (0.75 + 0.25 * round(40.0, 65)) - 0.16 * inside + 0.07 * round(90.0, 66) - 0.02;
@@ -313,6 +390,12 @@ impl Pattern {
         let dark = [red * warm[0], green * warm[1], blue * warm[2]].map(|c| c as u8);
         // The lights keep its hue, and a dark look's are not washed out.
         let light = [red, green, blue].map(|c| (c * 1.45 + 14.0).min(255.0) as u8);
+        // Mortar and grout keep their own grey, whatever the colour of what they hold.
+        match self {
+            Pattern::Brick => return [dark, [196, 190, 180]],
+            Pattern::Tile => return [[150, 148, 144], light],
+            _ => {}
+        }
         let stone = matches!(self, Pattern::Granite | Pattern::Marble);
         if stone && red + green + blue < 270.0 {
             // A dark stone is veined and flecked in white.
@@ -384,6 +467,11 @@ mod tests {
             ("Couro caramelo", Some(Pattern::Leather)),
             ("Couro perfurado", Some(Pattern::Perforated)),
             ("Feltro cinza", Some(Pattern::Felt)),
+            ("Tijolo vermelho", Some(Pattern::Brick)),
+            ("Azulejo branco", Some(Pattern::Tile)),
+            ("Fibra de carbono", Some(Pattern::Carbon)),
+            ("Madeira - Zebrano", Some(Pattern::Zebrano)),
+            ("Steel - Carbon", None),
             ("Satin - Champagne", None),
             ("Vinyl - Black", None),
             ("Veludo verde", Some(Pattern::Velvet)),
@@ -414,7 +502,7 @@ mod tests {
 
     #[test]
     fn a_wood_changes_faster_across_the_grain_than_along() {
-        for wood in [Pattern::Oak, Pattern::Walnut, Pattern::Beech, Pattern::Birch, Pattern::Pine] {
+        for wood in [Pattern::Oak, Pattern::Walnut, Pattern::Beech, Pattern::Birch, Pattern::Pine, Pattern::Zebrano] {
             let change = |step: [f32; 2]| {
                 let at = |i: usize| [(i % 40) as f32 * 29.0, (i / 40) as f32 * 9.0];
                 (0..1600).map(|i| (wood.shade(at(i)) - wood.shade([at(i)[0] + step[0], at(i)[1] + step[1]])).abs()).sum::<f32>()

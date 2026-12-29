@@ -44,4 +44,13 @@ pub const OPAQUE_FINISHES: &[(&str, [u8; 3], f64, f64)] = &[
     ("Satin - Champagne", [196, 176, 150], 0.0, 0.3),
     ("Vinyl - Black", [38, 38, 40], 0.0, 0.35),
     ("Leather - Perforated Brown", [98, 64, 40], 0.0, 0.5),
+    // A striped wood, a weave, bricks and tiles, whose name gives them a pattern too.
+    ("Wood - Zebrano", [186, 146, 96], 0.0, 0.5),
+    ("Carbon Fiber - Glossy", [38, 40, 44], 0.0, 0.12),
+    ("Carbon Fiber - Matte", [38, 40, 44], 0.0, 0.5),
+    ("Brick - Red", [158, 82, 60], 0.0, 0.9),
+    ("Brick - White Painted", [222, 218, 210], 0.0, 0.8),
+    ("Tile - White", [236, 236, 232], 0.0, 0.1),
+    ("Tile - Blue", [62, 104, 140], 0.0, 0.1),
+    ("Tile - Green", [74, 116, 98], 0.0, 0.1),
 ];
