@@ -6,15 +6,17 @@ use std::sync::Arc;
 
 use cad_geom::det::DetMath;
 use serde_json::{Value, json};
+use solidcraft_doc::render_optics::{OpticalBindings, OpticalBoundary, OpticalMaterial, SavedOptics};
 use solidcraft_doc::render_settings::{RenderSettings, RenderSetup};
 use solidcraft_doc::render_surface::{
     EmbeddedSurfaceKind, EmbeddedSurfaceSource, MAX_SURFACE_BINDINGS, SavedSurface, SurfaceBindings, SurfaceSource,
 };
 use solidcraft_doc::render_texture_resources::{TextureProvenance, TextureResource, TextureResources};
-use solidcraft_geom::Aabb3;
 use solidcraft_geom::prelude::*;
-use solidcraft_render::{ProductMesh, ProductScene, job::textures::PlanarFrame, stage::StagePanel};
+use solidcraft_geom::{Aabb3, Mesh, MeshGeom};
+use solidcraft_render::{ProductMesh, ProductScene, glass_model::GlassModel, job::textures::PlanarFrame, stage::StagePanel};
 use solidcraft_viewport::pattern::{self, Pattern};
+use solidcraft_viewport::surface::srgb8_to_linear;
 use solidcraft_viewport::{Camera, UpAxis};
 
 use crate::params::bad;
@@ -196,6 +198,74 @@ fn see_through(body: &ProductMesh) -> bool {
     body.opacity != 1.0 || body.transmission.is_some() || body.faces.iter().any(|f| f.opacity != 1.0 || f.transmission.is_some())
 }
 
+/// How much of a body's surface must be see-through for the body to be a glass one: a pane painted
+/// on one broad side has nearly half.
+const GLASS: f64 = 1.0 / 3.0;
+
+/// The refusal of a body with too little glass, round its name.
+const SMALL_PART_START: &str = "only a small part of `";
+const SMALL_PART_END: &str = "` is see-through: give the glass to the whole body, or make it a body of its own";
+
+/// How opaque a pale look is from which it is frosted glass.
+const FROSTED: f64 = 0.55;
+
+/// How far light bounces in a photo, without and with glass: it goes in and out of each pane.
+const BOUNCES: [u32; 2] = [4, 12];
+
+/// The glass a body with a see-through look is in the photo, or `None` for one without. The
+/// renderers take glass for whole bodies only, so a body with too little of it is refused.
+fn glass_of(body: &ProductMesh, closed: bool, graphics_card: bool) -> Result<Option<OpticalMaterial>> {
+    if !see_through(body) {
+        return Ok(None);
+    }
+    let looks: std::collections::HashMap<u32, _> = body.faces.iter().map(|f| (f.face, (f.color, f.opacity))).collect();
+    // The triangles of each see-through look, in the order met.
+    let mut clear: Vec<(([u8; 3], f64), Vec<[u32; 3]>)> = Vec::new();
+    for (triangle, face) in body.mesh.triangles.iter().zip(&body.mesh.tri_face) {
+        let look = looks.get(face).copied().unwrap_or((body.color, body.opacity));
+        if look.1 == 1.0 {
+            continue;
+        }
+        match clear.iter_mut().find(|(known, _)| *known == look) {
+            Some((_, triangles)) => triangles.push(*triangle),
+            None => clear.push((look, vec![*triangle])),
+        }
+    }
+    let mut part = Mesh { positions: body.mesh.positions.clone(), ..Mesh::default() };
+    let mut share = 0.0;
+    let mut most: Option<(([u8; 3], f64), f64)> = None;
+    for (look, triangles) in clear {
+        part.triangles = triangles;
+        let area = part.measure().area;
+        share += area;
+        if most.is_none_or(|(_, known)| area > known) {
+            most = Some((look, area));
+        }
+    }
+    let Some(((color, opacity), _)) = most else { return Ok(None) };
+    if share < body.mesh.measure().area * GLASS {
+        return Err(bad(COMMAND, format!("{SMALL_PART_START}{}{SMALL_PART_END}", body.name)));
+    }
+    // Straight through the body, as much light gets by as the look lets through.
+    let [_, _, (_, thin)] = sides(body);
+    let through = board(body).map_or(thin, |board| board.sizes.into_iter().fold(thin, f64::min)).max(0.1);
+    let absorption = color.map(|c| {
+        let light = 1.0 - opacity.clamp(0.0, 1.0) * (1.0 - srgb8_to_linear(c));
+        (-light.max(0.01).det_ln() / through).clamp(0.0, 100.0)
+    });
+    // Frosted glass is the one see-through look that scatters light: pale, and the least clear.
+    let frosted = opacity >= FROSTED && color.iter().all(|c| *c >= 200);
+    Ok(Some(OpticalMaterial {
+        model: frosted.then_some(GlassModel { roughness: 0.4, dispersion: None, thin_film: None }),
+        absorption_per_mm: absorption,
+        boundary: if closed { OpticalBoundary::ClosedMesh } else { OpticalBoundary::ThinSheet },
+        thickness_mm: if closed { 0.0 } else { through },
+        // The processor's renderer takes no straight light through a closed body.
+        shadow_transmission: graphics_card && !frosted,
+        ..OpticalMaterial::default()
+    }))
+}
+
 /// How the body lies ([`cad_geom::board`]): its broad side, and its longest along which a grain runs.
 fn board(body: &ProductMesh) -> Option<cad_geom::board::Board> {
     let mesh = &body.mesh;
@@ -248,6 +318,7 @@ enum Given {
 
 struct Finishes {
     surfaces: SurfaceBindings,
+    optics: OpticalBindings,
     reply: Vec<(String, Given)>,
 }
 
@@ -266,11 +337,16 @@ fn finishes(s: &Session, scene: &ProductScene, input: &PhotoParams, pictures: &m
         broad(b).total_cmp(&broad(a))
     });
     let mut made: Vec<(Material, (SurfaceSource, [f64; 2]))> = Vec::new();
-    let (mut surfaces, mut reply) = (SurfaceBindings::default(), Vec::new());
+    let (mut surfaces, mut optics, mut reply) = (SurfaceBindings::default(), OpticalBindings::default(), Vec::new());
     let mut bound = 0;
     for body in bodies {
         let wanted = asked.contains(body.name.as_str());
         let placed = world.body(&body.name);
+        if let Some(glass) = glass_of(body, placed.is_some_and(|b| b.is_closed()), input.graphics_card.unwrap_or(false))? {
+            let target = targets.iter().find(|(_, name)| **name == body.name).map(|(target, _)| target.clone());
+            let target = target.ok_or_else(|| bad(COMMAND, format!("`{}` cannot be glass in the photo", body.name)))?;
+            optics.set(SavedOptics { target, optics: glass }, true).map_err(|e| bad(COMMAND, e.to_string()))?;
+        }
         // A look of its own on one of its faces would be lost under the body's.
         let own = || {
             let look = body.faces.is_empty().then(|| s.doc.model_body_look(placed?)).flatten()?;
@@ -323,7 +399,7 @@ fn finishes(s: &Session, scene: &ProductScene, input: &PhotoParams, pictures: &m
         bound += 1;
         reply.push((body.name.clone(), if wanted { Given::Finish } else { Given::Own }));
     }
-    Ok(Finishes { surfaces, reply })
+    Ok(Finishes { surfaces, optics, reply })
 }
 
 /// Drops the pictures only the photo before this one used, so that a design does not grow with
@@ -437,14 +513,19 @@ pub(super) fn prepare(s: &mut Session, params: &Value) -> Result<Value> {
     };
     let read = |value: Value| -> Result<RenderSetup> { serde_json::from_value(value).map_err(|e| bad(COMMAND, e.to_string())) };
     let turn = super::library::hdr_rotation(0.35, COMMAND)?;
+    let glass = !finishes.optics.is_empty();
+    let [plain, through_glass] = BOUNCES;
+    let bounces = if glass { through_glass } else { plain };
+    // Glass is grainier; a draft stays quick.
+    let card_rays = card_rays(input.quality) * if glass && input.quality != PhotoQuality::Draft { 2 } else { 1 };
     let job = if input.graphics_card.unwrap_or(false) {
         json!({"method": "gpu_path", "options": {
-            "samples": card_rays(input.quality), "max_depth": 4, "seed": 81, "denoise": true, "tone_map": "aces_fitted",
+            "samples": card_rays, "max_depth": bounces, "seed": 81, "denoise": true, "tone_map": "aces_fitted",
             "hdr": {"resource": light.id(), "intensity": 1.0, "rotation_rad": turn, "assume_linear_srgb": true},
         }})
     } else {
         json!({"method": "cpu_raytrace", "options": {
-            "budget": "studio", "path": {"max_depth": 4}, "progressive": {"samples_per_pixel": rays, "seed": 81}, "denoise": true,
+            "budget": "studio", "path": {"max_depth": bounces}, "progressive": {"samples_per_pixel": rays, "seed": 81}, "denoise": true,
             "output": {"tone_map": "aces_fitted"}, "lights": [], "punctual_lights": [], "area_lights": [],
             "hdr": {"resource": light.id(), "intensity": 1.0, "rotation_rad": turn, "samples": 16},
         }})
@@ -454,6 +535,7 @@ pub(super) fn prepare(s: &mut Session, params: &Value) -> Result<Value> {
     }))?;
     setup.camera = camera;
     setup.surfaces = finishes.surfaces;
+    setup.optics = finishes.optics;
     setup.validate().map_err(|e| bad(COMMAND, e.to_string()))?;
 
     settings.resources.insert(light).map_err(|e| bad(COMMAND, e.to_string()))?;
@@ -574,6 +656,43 @@ mod tests {
         assert!(material("Paint - Gloss White", [246, 246, 244]).is_none());
         assert!(material("Aluminum - Anodized Blue", [52, 92, 160]).is_none());
         assert!(material("Copper", [204, 122, 80]) == Some(Material::Library("SURF-009")));
+    }
+
+    /// A see-through part is glass in the photo, by the processor and by the graphics card: a whole
+    /// body, a pane painted on its broad side, and one beside wooden parts.
+    #[test]
+    fn a_see_through_part_is_glass_in_the_photo() {
+        let mut s = cupboard();
+        s.set_render_job_host(Some(CpuHost::for_platform().unwrap())).unwrap();
+        s.execute("appearance.assign", &json!({"bodies": ["Side"], "appearance": "Wood - Oak"})).unwrap();
+        for (look, frosted) in [("Glass - Clear", false), ("Glass - Smoked", false), ("Glass - Frosted", true), ("Plastic - Clear Acrylic", false)] {
+            s.execute("appearance.assign", &json!({"bodies": ["Door"], "appearance": look})).unwrap();
+            for card in [false, true] {
+                s.execute(COMMAND, &json!({"graphics_card": card})).unwrap();
+                let optics = &s.doc.render.setups[PHOTO].optics;
+                let glass = optics.iter().next().unwrap().optics;
+                assert_eq!((optics.len(), glass.boundary, glass.model.is_some()), (1, OpticalBoundary::ClosedMesh, frosted), "{look}");
+                assert_eq!(glass.shadow_transmission, card && !frosted, "{look}");
+                assert!(glass.absorption_per_mm.iter().all(|a| *a > 0.0 && *a < 0.2), "{look}: {glass:?}");
+            }
+            s.execute(COMMAND, &json!({})).unwrap();
+            s.execute("render.preflight", &json!({"setup": PHOTO})).unwrap_or_else(|e| panic!("{look}: {e}"));
+        }
+        // The processor takes the picture itself, not only the preparations.
+        s.execute("render.settings.set", &json!({"name": PHOTO, "set": {"width": 16, "height": 12}})).unwrap();
+        let job = s.execute("render.start", &json!({"setup": PHOTO})).unwrap()["job"].clone();
+        let job = serde_json::from_value(job).unwrap();
+        let done = s.render_job_handle(job).unwrap().wait_timeout(std::time::Duration::from_secs(60)).unwrap();
+        assert!(done.error.is_none() && done.progress.phase == solidcraft_render::job::Phase::Completed, "{:?}", done.error);
+
+        let mut s = cupboard();
+        s.execute("appearance.assign", &json!({"faces": [[200, -15, 300]], "body": "Door", "appearance": "Glass - Clear"})).unwrap();
+        s.execute(COMMAND, &json!({})).unwrap();
+        assert_eq!(s.doc.render.setups[PHOTO].optics.len(), 1, "a pane painted on its broad side");
+        let mut s = cupboard();
+        s.execute("appearance.assign", &json!({"faces": [[200, -7.5, 720]], "body": "Door", "appearance": "Glass - Clear"})).unwrap();
+        let refused = s.execute(COMMAND, &json!({})).unwrap_err().to_string();
+        assert!(refused.contains("only a small part of `Door` is see-through"), "{refused}");
     }
 
     /// The wall stands behind the design whichever side the photo is taken from, clear of it.

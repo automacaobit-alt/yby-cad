@@ -271,6 +271,15 @@ struct Asked {
     save: bool,
 }
 
+/// Why there is no photo, in the user's language.
+fn refusal(error: &str) -> String {
+    let small = error.split_once("only a small part of `").and_then(|(_, rest)| rest.split_once("` is see-through"));
+    match small {
+        Some((name, _)) => tr!("photo.small_glass", name = &crate::i18n::tr_name(name)),
+        None => crate::i18n::tr_diagnostic(error),
+    }
+}
+
 fn body(ui: &mut egui::Ui, d: &mut PhotoWindow, now: f64) -> Asked {
     let mut asked = Asked::default();
     ui_kit::choice_row(ui, tr!("photo.finish"), "photo_finish", &mut d.finish, &finishes());
@@ -288,7 +297,7 @@ fn body(ui: &mut egui::Ui, d: &mut PhotoWindow, now: f64) -> Asked {
         ui.vertical_centered(|ui| ui.image(egui::load::SizedTexture::new(picture.id(), size * scale)));
     }
     if let Some(error) = &d.error {
-        ui_kit::text(ui, &crate::i18n::tr_diagnostic(error), Text::Error("photo_error"));
+        ui_kit::text(ui, &refusal(error), Text::Error("photo_error"));
     }
     let button = |key, label| PairButton { key, label, icon: None };
     match &d.shot {
@@ -428,5 +437,13 @@ mod tests {
         assert_eq!(remaining(&shot(0.5), 11.0), None);
         assert!(remaining(&shot(0.5), 34.0).unwrap().contains("30"));
         assert!(remaining(&shot(0.25), 70.0).unwrap().contains('3'));
+    }
+
+    #[test]
+    fn a_part_with_too_little_glass_is_named_in_the_user_s_language() {
+        crate::i18n::install();
+        let said =
+            refusal("invalid parameters for `appearance.photo`: only a small part of `Shelf 2` is see-through: give the glass to the whole body");
+        assert!(said.contains("Shelf 2") && !said.contains("see-through"), "{said}");
     }
 }
