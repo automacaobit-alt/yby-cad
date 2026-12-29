@@ -6916,7 +6916,7 @@ mod tests {
 
         /// Every family, inserted and resized. What a drawing command reads of the evaluated model
         /// (the driven dimensions' values) reaches only dimensions, patterns and placed points,
-        /// and no outline has any.
+        /// and no outline has any. A part made of boxes and cylinders alone has no sketch to save on.
         #[test]
         fn draws_every_family_the_same() {
             let all = run(&mut Session::default(), "parts.library", json!({}));
@@ -6930,7 +6930,8 @@ mod tests {
                 }
                 let part = s.doc.parts.keys().next().unwrap();
                 let (_, resized) = same_part(&s, resize, &json!({"component": part, "size": sizes[1]["size"]}));
-                assert!(inserted > 0 && resized > 0, "{family}: {inserted} {resized}");
+                let sketched = s.doc.features.iter().any(|f| matches!(f.kind, solidcraft_doc::FeatureKind::Sketch { .. }));
+                assert_eq!((inserted > 0, resized > 0), (sketched, sketched), "{family}: {inserted} {resized}");
             }
         }
     }

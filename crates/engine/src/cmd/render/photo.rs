@@ -457,6 +457,7 @@ pub(super) fn prepare(s: &mut Session, params: &Value) -> Result<Value> {
 #[allow(clippy::unwrap_used)]
 mod tests {
     use cad_values::Vec3;
+    use solidcraft_render::job::CpuHost;
 
     use super::*;
 
@@ -498,6 +499,7 @@ mod tests {
     #[test]
     fn every_choice_makes_a_photo_the_renderer_takes() {
         let mut s = cupboard();
+        s.set_render_job_host(Some(CpuHost::for_platform().unwrap())).unwrap();
         for finish in [
             "own",
             "oak",
@@ -531,6 +533,7 @@ mod tests {
     #[test]
     fn a_part_s_own_look_is_its_material_in_the_photo() {
         let mut s = cupboard();
+        s.set_render_job_host(Some(CpuHost::for_platform().unwrap())).unwrap();
         for (body, look) in [("Side", "Wood - Walnut"), ("Door", "Stone - White Marble"), ("Foot", "Stainless Steel - Brushed")] {
             s.execute("appearance.assign", &json!({"bodies": [body], "appearance": look})).unwrap();
         }
