@@ -187,8 +187,9 @@ jobs:
           - nome: motor, com exportar, desenho tecnico e movimento
             trabalhos: 1
             pacotes: -p solidcraft-doc -p solidcraft-dynamics -p solidcraft-engine -p solidcraft-feature-fabrication --lib --features solidcraft-engine/bundled-render-library
-            # Sem otimizar o motor: otimizado, a memoria da maquina acabava e ela caia (#120).
-            leve: --config profile.ci.package.solidcraft-engine.opt-level=0
+            # Os testes do motor que o filtro abaixo escolhe, pelo nome; manter os dois iguais.
+            # Montar os 12 mil para rodar 4 mil esgotava a memoria e a maquina caia (#120, #122).
+            so: step|iges|export|stl|obj|threemf|3mf|glb|urdf|sdf|mjcf|pdf|native_cad|cmd::file|provenance|frame_cope|drawing|title_block|drafting|motion|joint|contact|assembl|ribbon|script_api|schema|registry|control_pending|cut_list|photo|sheet_cut|sample
             filtro: >-
               (package(solidcraft-engine) &
               test(/step|iges|export|stl|obj|threemf|3mf|glb|urdf|sdf|mjcf|pdf|native_cad|cmd::file|provenance|frame_cope/)) |
@@ -236,12 +237,21 @@ jobs:
           restore-keys: testes-${{ runner.os }}-
       - name: Marcar o que mudou
         run: python3 -I scripts/ci/warm_target.py prepare --target target
+      - name: Montar so os testes que vao rodar
+        if: matrix.so
+        env:
+          SO: ${{ matrix.so }}
+        run: python3 -I scripts/ci/yby_testes_do_motor.py crates/engine/src "$SO"
       - name: Compilar os testes
         timeout-minutes: 290
-        run: nice -n 19 ionice -c 3 cargo nextest run ${{ matrix.leve }} ${{ matrix.pacotes }} --cargo-profile ci --locked --no-run --build-jobs ${{ matrix.trabalhos }}
+        # A compilacao fica com no maximo 13 GB; o resto e da maquina, que assim nao cai.
+        run: |
+          while sleep 120; do free -m | awk '/Mem|Swap/{printf "%s %s MB  ", $1, $3} END{print ""}'; done &
+          sudo -E env "PATH=$PATH" "HOME=$HOME" systemd-run --scope --quiet -p MemoryMax=13G --uid="$(id -u)" --gid="$(id -g)" \
+            nice -n 19 ionice -c 3 cargo nextest run ${{ matrix.pacotes }} --cargo-profile ci --locked --no-run --build-jobs ${{ matrix.trabalhos }}
       - name: Rodar os testes
         run: >-
-          cargo nextest run ${{ matrix.leve }} ${{ matrix.pacotes }} --cargo-profile ci --locked --build-jobs 1 --profile ci --no-fail-fast
+          cargo nextest run ${{ matrix.pacotes }} --cargo-profile ci --locked --build-jobs 1 --profile ci --no-fail-fast
           -E '${{ matrix.filtro }}'
 
   # A interface inteira, dividida em quatro maquinas que aproveitam o que o trabalho acima compilou.
