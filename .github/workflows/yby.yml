@@ -155,7 +155,7 @@ jobs:
       matrix:
         include:
           - nome: motor
-            pacotes: -p solidcraft-dynamics -p solidcraft-doc -p solidcraft-engine -p solidcraft-feature-fabrication --features solidcraft-engine/bundled-render-library
+            pacotes: -p solidcraft-dynamics -p solidcraft-doc -p solidcraft-engine -p solidcraft-feature-fabrication --features solidcraft-engine/bundled-render-library,solidcraft-engine/raytrace-cpu
           - nome: interface
             pacotes: -p solidcraft-ui-egui
           - nome: linha de comando
@@ -188,7 +188,7 @@ jobs:
               test(/step|iges|export|stl|obj|threemf|3mf|glb|urdf|sdf|mjcf|pdf|native_cad|cmd::file|provenance|frame_cope/)
           - nome: motor, com exportar, desenho tecnico e movimento
             trabalhos: 1
-            pacotes: -p solidcraft-doc -p solidcraft-dynamics -p solidcraft-engine -p solidcraft-feature-fabrication --lib --features solidcraft-engine/bundled-render-library
+            pacotes: -p solidcraft-doc -p solidcraft-dynamics -p solidcraft-engine -p solidcraft-feature-fabrication --lib --features solidcraft-engine/bundled-render-library,solidcraft-engine/raytrace-cpu
             # Os testes do motor que o filtro abaixo escolhe, pelo nome; manter os dois iguais.
             # Montar os 12 mil para rodar 4 mil esgotava a memoria e a maquina caia (#120, #122).
             so: step|iges|export|stl|obj|threemf|3mf|glb|urdf|sdf|mjcf|pdf|native_cad|cmd::file|provenance|frame_cope|drawing|title_block|drafting|motion|joint|contact|assembl|ribbon|script_api|schema|registry|control_pending|cut_list|photo|sheet_cut|sample|cmd::parts|furniture_parts|crash::tests::child
