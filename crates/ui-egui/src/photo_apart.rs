@@ -91,7 +91,7 @@ fn folder() -> PathBuf {
 }
 
 fn take(exe: &Path, folder: &Path, design: &Document, setup: &str, running: &Mutex<Running>, tell: &Sender<Told>) -> Result<Vec<u8>, String> {
-    let bytes = solidcraft_io::write_design_container(design).map_err(|e| e.to_string())?;
+    let bytes = solidcraft_engine::io::write_design_container(design).map_err(|e| e.to_string())?;
     std::fs::create_dir(folder).map_err(|e| e.to_string())?;
     let (copy, photo) = (folder.join("photo.sc"), folder.join("photo.png"));
     std::fs::write(&copy, bytes).map_err(|e| e.to_string())?;
