@@ -187,6 +187,8 @@ jobs:
           - nome: motor, com exportar, desenho tecnico e movimento
             trabalhos: 1
             pacotes: -p solidcraft-doc -p solidcraft-dynamics -p solidcraft-engine -p solidcraft-feature-fabrication --lib --features solidcraft-engine/bundled-render-library
+            # Sem otimizar o motor: otimizado, a memoria da maquina acabava e ela caia (#120).
+            leve: --config profile.ci.package.solidcraft-engine.opt-level=0
             filtro: >-
               (package(solidcraft-engine) &
               test(/step|iges|export|stl|obj|threemf|3mf|glb|urdf|sdf|mjcf|pdf|native_cad|cmd::file|provenance|frame_cope/)) |
@@ -199,7 +201,7 @@ jobs:
             filtro: test(/stand_up_offer|disclosure_render|step|export|save|open|roundtrip/)
     env:
       CARGO_PROFILE_CI_DEBUG: "false"
-      RUST_MIN_STACK: "8388608"
+      RUST_MIN_STACK: "33554432"
       SOLIDCRAFT_GPU: software
       SOLIDCRAFT_REQUIRE_GPU: "1"
       VIEWPORT_TEST_GPU: software
@@ -236,10 +238,10 @@ jobs:
         run: python3 -I scripts/ci/warm_target.py prepare --target target
       - name: Compilar os testes
         timeout-minutes: 290
-        run: nice -n 19 ionice -c 3 cargo nextest run ${{ matrix.pacotes }} --cargo-profile ci --locked --no-run --build-jobs ${{ matrix.trabalhos }}
+        run: nice -n 19 ionice -c 3 cargo nextest run ${{ matrix.leve }} ${{ matrix.pacotes }} --cargo-profile ci --locked --no-run --build-jobs ${{ matrix.trabalhos }}
       - name: Rodar os testes
         run: >-
-          cargo nextest run ${{ matrix.pacotes }} --cargo-profile ci --locked --build-jobs 1 --profile ci --no-fail-fast
+          cargo nextest run ${{ matrix.leve }} ${{ matrix.pacotes }} --cargo-profile ci --locked --build-jobs 1 --profile ci --no-fail-fast
           -E '${{ matrix.filtro }}'
 
   # A interface inteira, dividida em quatro maquinas que aproveitam o que o trabalho acima compilou.
