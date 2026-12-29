@@ -2,6 +2,7 @@
 //! each command an icon twice a row's size, its name and help in the tooltip, group headings over
 //! their icons. It returns the same [`MenuOutput`] as [`Menu::popup`] (the item picked, a context
 //! menu's pick, every icon's response in `rows`), so a host handles both presentations alike.
+use super::popup::beside;
 use super::popup::record_presentation;
 use super::{Item, Menu, MenuAnchor, MenuOutput, place};
 use crate::{BackingTooltipExt as _, Container, Surface};
@@ -291,6 +292,7 @@ impl Menu {
         let at = match anchor {
             MenuAnchor::Rect(rect) if rect.is_finite() => rect.left_bottom(),
             MenuAnchor::Point(point) if point.is_finite() => point,
+            MenuAnchor::Beside(rect) if rect.is_finite() => rect.right_top(),
             _ => screen.center(),
         };
         let margin = Self::frame().total_margin().sum();
@@ -307,7 +309,11 @@ impl Menu {
         let width = layout.size.x.max(200.0);
         // Like the rows, the grid scrolls when it would run past the window's bottom (#874).
         let height = layout.size.y.min((screen.height() - margin.y - 16.0).max(GRID_CELL * 2.0));
-        let position = place(at, vec2(0.0, 0.0), vec2(width, height) + margin, screen);
+        let size = vec2(width, height) + margin;
+        let position = match anchor {
+            MenuAnchor::Beside(opener) if opener.is_finite() => beside(opener, size, screen),
+            _ => place(at, vec2(0.0, 0.0), size, screen),
+        };
         let area_id = id.with("grid_popup");
         let pointer = ctx.pointer_latest_pos();
         let dragging = egui::DragAndDrop::has_any_payload(ctx);
@@ -382,7 +388,7 @@ impl Menu {
         let rect = area.response.rect;
         output.rect = Some(rect);
         // As for the rows, the opener counts as inside: its own click toggles the menu.
-        let on_anchor = matches!(anchor, MenuAnchor::Rect(opener) if pointer.is_some_and(|p| opener.contains(p)));
+        let on_anchor = matches!(anchor, MenuAnchor::Rect(opener) | MenuAnchor::Beside(opener) if pointer.is_some_and(|p| opener.contains(p)));
         output.inside |= on_anchor || area.response.contains_pointer() || pointer.is_some_and(|p| rect.contains(p));
         if !interactive {
             output.picked = None;

@@ -36,11 +36,23 @@ pub(crate) fn register_panel(app: &mut SolveApp, id: &'static str, rect: Option<
     }
 }
 
+/// `room` without the ribbon's cards, and `gap` beside them: below the ribbon, or beside its column.
+pub(crate) fn clear_of_ribbon(app: &SolveApp, mut room: Rect, gap: f32) -> Rect {
+    use crate::ui_kit::frame::Side;
+    let side = crate::toolbar::side(app);
+    for card in app.shell.cards.iter().filter(|r| r.is_finite() && r.is_positive()) {
+        match side {
+            None => room.min.y = within(card.bottom() + gap, room.top(), room.bottom()),
+            Some(Side::Left) => room.min.x = within(card.right() + gap, room.left(), room.right()),
+            Some(Side::Right) => room.max.x = within(card.left() - gap, room.left(), room.right()),
+        }
+    }
+    room
+}
+
 /// Shared workspace-card bounds below the ribbon and above a floating bottom strip.
 pub(crate) fn panel_bounds(app: &SolveApp, mut available: Rect) -> Rect {
-    for card in &app.shell.cards {
-        available.min.y = within(card.bottom(), available.top(), available.bottom());
-    }
+    available = clear_of_ribbon(app, available, 0.0);
     if crate::render_workspace::active(app) {
         let gap = crate::ui_kit::StageBar::gap(app.ui.layout);
         let bottom = app.shell.cards.iter().map(|r| r.bottom()).fold(available.top() - gap, f32::max);
@@ -252,11 +264,8 @@ pub(crate) fn left_panels(app: &SolveApp) -> Vec<Rect> {
 /// Assistant's outside-rail exception stays in its owner.
 pub(crate) fn tool_drag_rect(app: &SolveApp, placement: Rect) -> Rect {
     let gap = Container::for_layout(app.ui.layout, Surface::Feature).gap();
-    let mut bounds = crate::agent_chat::tool_space(app, app.viewport.rect.unwrap_or(placement));
-    for card in app.shell.cards.iter().filter(|r| r.is_finite() && r.is_positive()) {
-        bounds.min.y = within(card.bottom() + gap, bounds.top(), bounds.bottom());
-    }
-    bounds
+    let bounds = crate::agent_chat::tool_space(app, app.viewport.rect.unwrap_or(placement));
+    clear_of_ribbon(app, bounds, gap)
 }
 
 /// Keep a newly opened editor beside the visible Sketch Options panel.

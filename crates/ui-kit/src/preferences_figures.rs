@@ -202,9 +202,15 @@ pub fn paint_layout(ui: &mut egui::Ui, state: super::preferences::LayoutPreview,
     let inset = if state.compact { 0.0 } else { 4.0 };
     let gap = if state.compact { 0.0 } else { 3.0 };
     let ribbon_height = if state.labels { 16.0 } else { 10.0 };
-    let top = inset + ribbon_height + gap;
+    let column = 12.0;
+    // The room the toolbar leaves: `left` to `right`, from `top` down.
+    let (left, right, top) = match state.toolbar_side {
+        None => (inset, 120.0 - inset, inset + ribbon_height + gap),
+        Some(crate::frame::Side::Left) => (inset + column + gap, 120.0 - inset, inset),
+        Some(crate::frame::Side::Right) => (inset, 120.0 - inset - column - gap, inset),
+    };
     let bottom = 80.0 - inset;
-    let bx = inset;
+    let bx = left;
     let bw = 30.0;
     let viewport_bottom = if state.history_in_browser { bottom } else { bottom - 10.0 - gap };
     let browser_height = viewport_bottom - top;
@@ -223,12 +229,24 @@ pub fn paint_layout(ui: &mut egui::Ui, state: super::preferences::LayoutPreview,
         }
         rect
     };
-    panel(inset, inset, 120.0 - inset * 2.0, ribbon_height, "", t.toolbar);
+    let column_x = if state.toolbar_side == Some(crate::frame::Side::Right) { 120.0 - inset - column } else { inset };
+    if state.toolbar_side.is_some() {
+        panel(column_x, inset, column, 80.0 - inset * 2.0, "", t.toolbar);
+    } else {
+        panel(inset, inset, 120.0 - inset * 2.0, ribbon_height, "", t.toolbar);
+    }
     let browser = panel(bx, top, bw, browser_height, "Browser", t.panel);
     solidcraft_ui_registry::publish_rect("prefs:layout_preview:browser", browser);
     // A full row of quiet tool symbols, with label marks only when labels are enabled.
     let quiet = t.form_dim.lerp_to_gamma(t.viewport_top, 0.55);
-    for index in 0..10 {
+    if state.toolbar_side.is_some() {
+        for index in 0..6 {
+            let at = c.at(column_x + column / 2.0, inset + 7.0 + index as f32 * (66.0 - inset * 2.0) / 5.0);
+            p.circle_filled(at, c.width(1.8), quiet);
+        }
+    }
+    let across = if state.toolbar_side.is_some() { 0 } else { 10 };
+    for index in 0..across {
         let x = inset + 7.0 + index as f32 * (106.0 - inset * 2.0) / 9.0;
         let y = inset + if state.labels { 5.5 } else { ribbon_height * 0.5 };
         p.circle_filled(c.at(x, y), c.width(1.8), quiet);
@@ -244,14 +262,14 @@ pub fn paint_layout(ui: &mut egui::Ui, state: super::preferences::LayoutPreview,
         }
     }
     let viewport_left = bx + bw + gap;
-    let object_centre = c.at((viewport_left + 120.0 - inset) * 0.5, (top + viewport_bottom) * 0.5);
+    let object_centre = c.at((viewport_left + right) * 0.5, (top + viewport_bottom) * 0.5);
     crate::icons::glyphs::brand_mark_silhouette(&p, object_centre, c.width(22.0), quiet);
-    p.circle_filled(c.at(110.0 - inset, top + 7.0), c.width(3.5), quiet);
+    p.circle_filled(c.at(right - 10.0, top + 7.0), c.width(3.5), quiet);
     if !state.history_in_browser {
-        let history = panel(inset, bottom - 10.0, 120.0 - inset * 2.0, 10.0, "History", t.selected_bg);
+        let history = panel(left, bottom - 10.0, right - left, 10.0, "History", t.selected_bg);
         solidcraft_ui_registry::publish_rect("prefs:layout_preview:history", history);
     }
-    let dialog = panel(120.0 - inset - bw, top, bw, (viewport_bottom - top) * 0.65, "Dialogs", t.dialog_footer);
+    let dialog = panel(right - bw, top, bw, (viewport_bottom - top) * 0.65, "Dialogs", t.dialog_footer);
     solidcraft_ui_registry::publish_rect("prefs:layout_preview:dialog", dialog);
     solidcraft_ui_registry::publish_rect("prefs:layout_preview", outer);
     ui.interact(outer, ui.make_persistent_id("layout_preview_help"), egui::Sense::hover()).backing_on_hover_text(note);
@@ -326,7 +344,7 @@ mod tests {
     fn live_layout_preview_follows_each_choice_in_both_themes() {
         use crate::LayoutPreview;
         let previous = solidcraft_theme::is_dark();
-        let baseline = LayoutPreview { compact: false, labels: true, history_in_browser: false };
+        let baseline = LayoutPreview { compact: false, labels: true, history_in_browser: false, toolbar_side: None };
         for dark in [false, true] {
             solidcraft_theme::set_dark(dark);
             let draw = |state| {
@@ -343,6 +361,8 @@ mod tests {
                 LayoutPreview { compact: true, ..baseline },
                 LayoutPreview { labels: false, ..baseline },
                 LayoutPreview { history_in_browser: true, ..baseline },
+                LayoutPreview { toolbar_side: Some(crate::frame::Side::Left), ..baseline },
+                LayoutPreview { toolbar_side: Some(crate::frame::Side::Right), ..baseline },
             ] {
                 assert_ne!(original, draw(state), "each actual choice changes the schematic");
             }
@@ -371,7 +391,11 @@ mod tests {
             let ctx = crate::test_support::context();
             let mut output = ctx.run_ui(egui::RawInput::default(), |ui| {
                 ui.set_width(262.0);
-                super::paint_layout(ui, LayoutPreview { compact: false, labels: true, history_in_browser: false }, "Where the panels go");
+                super::paint_layout(
+                    ui,
+                    LayoutPreview { compact: false, labels: true, history_in_browser: false, toolbar_side: None },
+                    "Where the panels go",
+                );
             });
             output.textures_delta.clear();
             let background = output

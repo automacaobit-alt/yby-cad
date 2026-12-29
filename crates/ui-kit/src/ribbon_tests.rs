@@ -734,3 +734,124 @@ fn only_a_one_word_label_may_grow_past_the_wrap_width() {
         assert_eq!(button_max_width(label), BUTTON_MAX_WIDTH, "{label}");
     }
 }
+
+/// The column draws the row's groups one under the other, returns the same choices, scrolls to
+/// what does not fit, and keeps the exit group at the bottom.
+#[test]
+fn a_column_stacks_the_groups_scrolls_and_keeps_the_exit_in_sight() {
+    let ctx = crate::test_support::context();
+    let time = std::cell::Cell::new(0.0);
+    let rect = Rect::from_min_size(pos2(10.0, 20.0), vec2(COLUMN_WIDTH, 360.0));
+    let frame = |events: Vec<egui::Event>| {
+        solidcraft_ui_registry::clear_handles();
+        time.set(time.get() + 0.1);
+        let input = egui::RawInput {
+            screen_rect: Some(Rect::from_min_size(egui::Pos2::ZERO, vec2(1000.0, 400.0))),
+            time: Some(time.get()),
+            events,
+            focused: true,
+            ..Default::default()
+        };
+        let row = Row {
+            groups: vec![
+                group("A", vec![button("a.one", true), button("a.two", true), button("a.three", true)]),
+                group("B", vec![button("b.one", true), button("b.two", true), button("b.last", true)]),
+                group("EXIT", vec![button("exit", true)]),
+            ],
+            labels: true,
+            small_icons: false,
+            accent: solidcraft_theme::TabAccent::for_ramp(&Tokens::get(), solidcraft_theme::AccentRamp::Main),
+            exit: true,
+            reveal: None,
+            more_tip: "More",
+            handles: HANDLES,
+        };
+        let mut out = None;
+        crate::test_support::raw_frame(&ctx, input, |ui| out = Some(show_column(ui, &row, rect)));
+        out.unwrap()
+    };
+    let at = |name: &str| solidcraft_ui_registry::rect_of(&format!("t:rect:{name}"));
+    let click = |to: egui::Pos2| {
+        let press = |pressed| egui::Event::PointerButton { pos: to, button: egui::PointerButton::Primary, pressed, modifiers: egui::Modifiers::NONE };
+        frame(vec![egui::Event::PointerMoved(to)]);
+        frame(vec![press(true)]);
+        frame(vec![press(false)]).actions
+    };
+    frame(Vec::new());
+    let out = frame(Vec::new());
+    assert_eq!(out.groups.iter().map(|g| g.group).collect::<Vec<_>>(), [0, 1, 2]);
+    let (one, two, exit) = (at("a.one").unwrap(), at("a.two").unwrap(), at("exit").unwrap());
+    assert!(one.left() == two.left() && one.bottom() < two.top(), "{one:?} over {two:?}");
+    assert!(rect.contains_rect(one) && rect.contains_rect(exit) && exit.bottom() > rect.bottom() - 12.0, "{exit:?}");
+    assert!(at("b.last").is_none(), "scrolled away");
+    assert!(solidcraft_ui_registry::handle_at("ribbon:more_below").is_some());
+    assert!(matches!(click(two.center()).as_slice(), [Action::Run { id, .. }] if id == "a.two"));
+    assert!(matches!(click(solidcraft_ui_registry::handle_at("t:section:A").unwrap()).as_slice(), [Action::Section { group: 0 }]));
+
+    // A drag, which starts on a button, scrolls and runs nothing.
+    let mut ran = Vec::new();
+    let from = two.center();
+    let press = |pos, pressed| egui::Event::PointerButton { pos, button: egui::PointerButton::Primary, pressed, modifiers: egui::Modifiers::NONE };
+    frame(vec![egui::Event::PointerMoved(from)]);
+    ran.extend(frame(vec![press(from, true)]).actions);
+    for step in 1..=20 {
+        ran.extend(frame(vec![egui::Event::PointerMoved(from - vec2(0.0, step as f32 * 20.0))]).actions);
+    }
+    ran.extend(frame(vec![press(from - vec2(0.0, 400.0), false)]).actions);
+    for _ in 0..20 {
+        frame(Vec::new());
+    }
+    assert_eq!(ran, Vec::new());
+    assert!(at("b.last").is_some() && at("a.one").is_none(), "the end of the tools is in sight");
+    assert_eq!(at("exit"), Some(exit), "the exit stays");
+    assert!(matches!(click(exit.center()).as_slice(), [Action::Run { id, .. }] if id == "exit"));
+}
+
+/// The tabs of the column: one under the other, with the search's place and the + button on top.
+#[test]
+fn column_tabs_are_chosen_and_leave_the_rest_to_the_tools() {
+    let ctx = crate::test_support::context();
+    let time = std::cell::Cell::new(0.0);
+    let rect = Rect::from_min_size(egui::Pos2::ZERO, vec2(COLUMN_WIDTH, 400.0));
+    let frame = |events: Vec<egui::Event>| {
+        solidcraft_ui_registry::clear_handles();
+        time.set(time.get() + 0.1);
+        let input = egui::RawInput {
+            screen_rect: Some(Rect::from_min_size(egui::Pos2::ZERO, vec2(1000.0, 400.0))),
+            time: Some(time.get()),
+            events,
+            focused: true,
+            ..Default::default()
+        };
+        let accent = solidcraft_theme::TabAccent::for_ramp(&Tokens::get(), solidcraft_theme::AccentRamp::Main);
+        let data = Tabs {
+            tabs: vec![
+                Tab { id: "ONE", label: "One", accent, contextual: false, aliases: &[] },
+                Tab { id: "TWO", label: "A very long name for a tab", accent, contextual: false, aliases: &["OLD"] },
+            ],
+            active: "ONE",
+            add: Some("Tabs"),
+            menu_open_from: &|_| false,
+            search_width: 188.0,
+            fold_search: false,
+            buttons: Vec::new(),
+            floating: true,
+            underline: None,
+            handles: TAB_HANDLES,
+        };
+        let mut out = None;
+        crate::test_support::raw_frame(&ctx, input, |ui| out = Some(tabs_column(ui, &data, rect)));
+        out.unwrap()
+    };
+    frame(Vec::new());
+    let (out, bottom) = frame(Vec::new());
+    let two = solidcraft_ui_registry::rect_of("t:tab_rect:TWO").unwrap();
+    let add = solidcraft_ui_registry::rect_of("t:add").unwrap();
+    assert!(rect.contains_rect(two) && two.bottom() < bottom && bottom < 200.0, "{two:?} {bottom}");
+    assert!(rect.contains_rect(out.search) && out.search.width() > 20.0 && !out.search.intersects(add), "{:?} {add:?}", out.search);
+    let press =
+        |pressed| egui::Event::PointerButton { pos: two.center(), button: egui::PointerButton::Primary, pressed, modifiers: egui::Modifiers::NONE };
+    frame(vec![egui::Event::PointerMoved(two.center())]);
+    frame(vec![press(true)]);
+    assert_eq!(frame(vec![press(false)]).0.actions, [TabAction::Select { index: 1, already: false }]);
+}

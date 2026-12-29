@@ -323,10 +323,7 @@ pub(crate) fn show(app: &mut SolveApp, ctx: &egui::Context, viewport: egui::Rect
     if !content.is_finite() || !content.is_positive() {
         return;
     }
-    let mut free = crate::shell::workspace_content(app, content);
-    for card in &app.shell.cards {
-        free.min.y = free.top().max(card.bottom()).min(free.bottom());
-    }
+    let mut free = crate::shell::clear_of_ribbon(app, crate::shell::workspace_content(app, content), 0.0);
     if let Some(layout) = &app.viewport.layout
         && layout.axis_view.is_positive()
         && app.preferences.navigator_position.is_top()

@@ -31,6 +31,22 @@ impl Cards {
         let ribbon = Rect::from_min_max(pos2((workspace.right() + gap).min(right), top), pos2(right, top + ribbon_height));
         Self { workspace, ribbon, bottom: ribbon.bottom() + margin }
     }
+
+    /// The cards as a column `width` wide at the `side` edge of `available`: the switcher,
+    /// `workspace_height` high, over the ribbon, which runs to the bottom. They take nothing from
+    /// the top.
+    pub fn column(available: Rect, mode: LayoutMode, side: crate::frame::Side, width: f32, workspace_height: f32) -> Self {
+        let gap = Container::for_layout(mode, Surface::Chrome).gap();
+        let left = match side {
+            crate::frame::Side::Left => available.left() + gap,
+            crate::frame::Side::Right => (available.right() - gap - width).max(available.left()),
+        };
+        let top = available.top() + gap;
+        let bottom = (available.bottom() - gap).max(top);
+        let workspace = Rect::from_min_max(pos2(left, top), pos2(left + width, (top + workspace_height).min(bottom)));
+        let ribbon = Rect::from_min_max(pos2(left, (workspace.bottom() + gap).min(bottom)), pos2(left + width, bottom));
+        Self { workspace, ribbon, bottom: top }
+    }
 }
 
 pub struct StageAction<'a> {

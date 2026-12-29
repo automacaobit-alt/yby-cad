@@ -13,6 +13,8 @@ fn number_field_width(control_height: f32) -> f32 {
 pub enum MenuAnchor {
     Point(Pos2),
     Rect(Rect),
+    /// Level with the top of an opener at the window's left or right edge, on the side with room.
+    Beside(Rect),
 }
 
 #[derive(Clone, Debug, Default)]
@@ -191,6 +193,11 @@ fn width(ctx: &Context, items: &[Item], screen: Rect) -> f32 {
     };
     let room = (screen.width() - Menu::frame().total_margin().sum().x * 2.0).max(1.0);
     width.min(room.min(cap))
+}
+/// Where a menu of `size` goes beside `opener` ([`MenuAnchor::Beside`]), whole inside `screen`.
+pub fn beside(opener: Rect, size: Vec2, screen: Rect) -> Pos2 {
+    let x = if opener.right() + size.x <= screen.right() { opener.right() } else { (opener.left() - size.x).max(screen.left()) };
+    pos2(x, opener.top().min(screen.bottom() - size.y).max(screen.top()))
 }
 pub fn place(at: Pos2, gap: Vec2, size: Vec2, screen: Rect) -> Pos2 {
     let axis = |value: f32, size: f32, lo: f32, hi: f32| {
@@ -900,6 +907,7 @@ impl Menu {
         let anchor = match anchor {
             MenuAnchor::Point(point) if point.is_finite() => MenuAnchor::Point(point),
             MenuAnchor::Rect(rect) if rect.is_finite() && rect.is_positive() => MenuAnchor::Rect(rect),
+            MenuAnchor::Beside(rect) if rect.is_finite() && rect.is_positive() => MenuAnchor::Beside(rect),
             _ => MenuAnchor::Point(screen.center()),
         };
         let source_key = state_id(ctx, id);
@@ -1050,6 +1058,11 @@ impl Menu {
                 let usable = Rect::from_min_max(screen.min, pos2(screen.right(), bottom));
                 (place(point, Vec2::ZERO, vec2(root_width + margin.x, root_height), usable), bottom)
             }
+            MenuAnchor::Beside(rect) => {
+                let bottom = (screen.bottom() - Tokens::get().space_4).max(screen.top());
+                let usable = Rect::from_min_max(screen.min, pos2(screen.right(), bottom));
+                (beside(rect, vec2(root_width + margin.x, root_height), usable), bottom)
+            }
             MenuAnchor::Rect(rect) => {
                 let below_top = rect.bottom().clamp(screen.top(), screen.bottom());
                 let above_bottom = rect.top().clamp(screen.top(), screen.bottom());
@@ -1078,7 +1091,7 @@ impl Menu {
         let released = ctx.input(|input| input.pointer.button_released(egui::PointerButton::Primary));
         output.inside = extra_inside.is_some_and(|rect| pointer.is_some_and(|point| rect.contains(point)))
             || match anchor {
-                MenuAnchor::Rect(rect) => pointer.is_some_and(|point| rect.contains(point)),
+                MenuAnchor::Rect(rect) | MenuAnchor::Beside(rect) => pointer.is_some_and(|point| rect.contains(point)),
                 _ => false,
             };
         let mut seen = Vec::new();

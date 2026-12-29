@@ -338,6 +338,19 @@ pub(super) fn layout(app: &mut SolveApp, ui: &mut egui::Ui) {
                                 }
                             });
                         });
+                        ui_kit::row(ui, tr!(app, "prefs.ribbon_place"), |ui| {
+                            let places = crate::prefs::RibbonPlace::ALL;
+                            let mut selected = places.iter().position(|p| *p == app.preferences.ribbon_place).unwrap_or(0);
+                            if ui_kit::segmented(
+                                ui,
+                                &mut selected,
+                                &[tr!(app, "prefs.ribbon_place.top"), tr!(app, "prefs.ribbon_place.left"), tr!(app, "prefs.ribbon_place.right")],
+                                ui_kit::Segments { intrinsic: true, ..Default::default() },
+                            ) && let Some(place) = places.get(selected)
+                            {
+                                app.preferences.ribbon_place = *place;
+                            }
+                        });
                         let response = setting::legacy_surface_toolbar(app, ui).backing_on_hover_text(tr!(app, "prefs.legacy_surface_toolbar_hint"));
                         crate::scenario::publish_target("prefs:legacy_surface_toolbar", response.rect);
                         // Galleries of small icons beside the panels' large buttons (#6165).
@@ -420,6 +433,7 @@ pub(super) fn layout(app: &mut SolveApp, ui: &mut egui::Ui) {
                         compact: app.ui.layout == crate::ui_kit::LayoutMode::Docked,
                         labels: app.preferences.ribbon_labels,
                         history_in_browser: app.preferences.history_in_browser,
+                        toolbar_side: app.preferences.ribbon_place.side(),
                     }
                 },
                 |ui, state| ui_kit::layout_preview(ui, state, tr!("prefs.layout_note")),

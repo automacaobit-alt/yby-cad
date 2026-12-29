@@ -984,6 +984,8 @@ pub struct LayoutPreview {
     pub compact: bool,
     pub labels: bool,
     pub history_in_browser: bool,
+    /// The toolbar is a column at this edge; None: a row on top.
+    pub toolbar_side: Option<crate::frame::Side>,
 }
 
 /// A schematic of window styling, toolbar labels and History visibility.

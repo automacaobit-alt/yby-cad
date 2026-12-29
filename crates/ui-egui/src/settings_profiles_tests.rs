@@ -54,9 +54,10 @@ fn a_profile_holds_input_and_interface_settings_but_not_the_machine() {
     // browser_color_tabs (#27671) are two more portable Layout preferences.
     // 124 -> 125 because navigator_position (#28233) is one more portable Navigation preference.
     // 125 -> 126 because the Keep level key (level_key, #29141) is one more portable Navigation preference.
+    // 126 -> 127 because ribbon_place (the ribbon on top or at a side) is one more portable Layout preference.
     assert_eq!(
         keys.len(),
-        126,
+        127,
         "include the repeated-shortcut preference, the browser scroll wheel preferences and the centred command search among the current portable settings"
     );
     for key in [
@@ -895,6 +896,7 @@ fn profile_keys_cover_the_current_portable_preferences() {
         "ribbon_labels",
         "ribbon_menus_follow_hover",
         "ribbon_menus_skip_pinned",
+        "ribbon_place",
         "ribbon_reveal",
         "ribbon_small_icons",
         "ribbon_tabs_only",
@@ -970,7 +972,8 @@ fn profile_keys_cover_the_current_portable_preferences() {
     // Test change: two more portable keys, browser_indent_guides and browser_color_tabs (#27671).
     // Test change: one more portable key, navigator_position (which corner of the viewport shows the view navigator, #28233).
     // Test change: one more portable key, level_key.
-    assert_eq!(expected.len(), 126);
+    // Test change: one more portable key, ribbon_place (the ribbon on top or at a side).
+    assert_eq!(expected.len(), 127);
     assert_eq!(actual, expected);
 }
 

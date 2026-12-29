@@ -3352,6 +3352,7 @@ pub fn run_item(app: &mut SolveApp, item: &Item, at: Pos2) {
         | "ui.toolbarReset"
         | "ui.toolbarCustomize"
         | "ui.toolbarTab"
+        | "ui.toolbarPlace"
         | "ui.shortcutPin"
         | "ui.shortcutKey"
         | "ui.quickAccessAdd"

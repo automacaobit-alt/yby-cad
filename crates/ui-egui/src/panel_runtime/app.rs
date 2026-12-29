@@ -1846,6 +1846,15 @@ impl crate::SolveApp {
         let cards = if !self.embedded {
             let cards = crate::toolbar::shell_cards(self, placement);
             placement.min.y = cards.bottom.min(placement.bottom()).max(placement.top());
+            match crate::toolbar::side(self) {
+                None => {}
+                Some(crate::ui_kit::frame::Side::Left) => {
+                    placement.min.x = crate::ui_kit::within(cards.ribbon.right(), placement.left(), placement.right());
+                }
+                Some(crate::ui_kit::frame::Side::Right) => {
+                    placement.max.x = crate::ui_kit::within(cards.ribbon.left(), placement.left(), placement.right());
+                }
+            }
             vec![cards.workspace, cards.ribbon]
         } else {
             Vec::new()

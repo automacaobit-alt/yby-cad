@@ -401,7 +401,8 @@ pub fn show(app: &mut SolveApp, ctx: &egui::Context) {
         )
     });
     let field_size = egui::lerp(closed.size()..=vec2(width, t.control_height + t.space_12), progress);
-    let pos = pos2(closed.right() - field_size.x, closed.top());
+    // From the ribbon's column on the left, the field grows to the right.
+    let pos = pos2((closed.right() - field_size.x).max(screen.left() + t.space_4), closed.top());
     let height = (screen.bottom() - pos.y - field_size.y - t.space_8).max(t.space_24 * 4.0);
     static SEARCH: std::sync::LazyLock<Result<CommandSearch, crate::ui_intent::IdError>> = std::sync::LazyLock::new(CommandSearch::new);
     let Ok(search) = SEARCH.as_ref() else { return };

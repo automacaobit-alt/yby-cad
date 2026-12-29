@@ -1675,6 +1675,8 @@ Projected View, Dimension, Note and Revision Tag option layouts. `ui.prefs` acce
 (`left`, `right`) and `drawing_panel_width` (240–560). These preferences do not
 edit the source design.
 See [Drawing UI implementation](drawing-workspace-ui.md).
+`ui.prefs` also accepts `ribbon_place` (`top`, `left`, `right`): the ribbon as a row on top or a
+column at an edge; see [Ribbon layout](ribbon-layout.md).
 
 `ui.inspect.render.live` reads automatic image feedback without launching or pumping
 work. It includes enabled/paused, pending/running, capture generation, isolated job,

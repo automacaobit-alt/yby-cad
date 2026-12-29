@@ -162,6 +162,10 @@ Additional handles: `ribbon:workspace`, `ribbon:search`, and `ribbon:section:<TA
 
 `ribbon_tabs_only` (Preferences › Layout, off by default; `view.ribbon_tabs_only` switches it) keeps only the 30 px tab row, plus its 1 px line, from the view: `toolbar::reserved_height` gives the shell that height, in both layouts. The workspace column shows its name and arrow on one line. A tab's click opens the whole ribbon of that tab over the view in a Chrome area at the same place and size it has when not folded; nothing below it moves. It closes when a command starts (`SolveApp::start`), when the pointer leaves it (an open section list, a menu or a dragged button keep it open), on Escape, or when the open tab is clicked again. Render keeps its stage bar whole. Rectangles: `ribbon:folded` while folded, `ribbon:open` while open; the handles inside are the usual ones.
 
+## Ribbon at a side
+
+`ribbon_place` (Preferences › Layout or the toolbar's menu; `top` by default) makes the ribbon a column 88 px wide at the left or right edge, in reach of a thumb on a tablet: the workspace switcher, the search and + buttons, the tabs, then the selected tab's groups with every button. `toolbar::side` says which edge; it is None in Render, drawings and plugin workspaces, which keep their ribbon on top. The component is `ribbon::show_column`, which takes the same `Row` and returns the same `Out` as `ribbon::show`. Dragging scrolls the tools, so buttons are reordered on top; an exit group stays at the bottom. Section lists open beside the column (`MenuAnchor::Beside`). `ribbon_tabs_only` has no effect on it.
+
 ## Workspace and section lists
 
 The workspace popup is 470 px wide, anchored below the workspace column. Design and Render keep their existing menu actions and enablement; planned workspaces cannot be selected. Each row also publishes `workspace:menu:<design|render|animation|simulation|manufacture|drawing>`. The constraint cells publish `ribbon:constraint:<command id>` alongside their existing `button:` and `toolbar:` handles. No icon assets or command ids were added.

@@ -7,6 +7,10 @@
 //! nothing of the app, and publishes its parts in the widget registry under the names the app
 //! gives ([`Handles`]).
 
+mod column;
+
+pub use column::{COLUMN_WIDTH, show_column, tabs_column};
+
 use crate::BackingTooltipExt as _;
 use crate::type_face::RichTextExt as _;
 use egui::{Color32, FontId, Pos2, Rect, Sense, Stroke, pos2, vec2};
@@ -722,6 +726,213 @@ pub fn button_icon_side(labels: bool) -> f32 {
     if labels { 28.0 } else { 32.0 }
 }
 
+/// Draws button `index` of group `group` (`at`) in `whole`, answering `sense`: what was chosen on
+/// it and its responses go to `out`.
+fn draw_button(ui: &egui::Ui, row: &Row, at: (usize, usize), b: &Button, whole: Rect, sense: Sense, out: &mut Out) {
+    let t = Tokens::get();
+    let painter = ui.painter();
+    let (labels, h, accent, (gi, bi)) = (row.labels, &row.handles, row.accent, at);
+    let mut br = whole;
+    if b.split.is_some() {
+        if labels {
+            br.max.y = whole.top() + 32.0;
+        } else {
+            br.max.x -= 14.0;
+        }
+    }
+    let (br_radius, ar_radius) = if b.split.is_some() {
+        let r = t.radius_sm;
+        if labels {
+            (egui::CornerRadius { nw: r, ne: r, sw: 0, se: 0 }, egui::CornerRadius { nw: 0, ne: 0, sw: r, se: r })
+        } else {
+            (egui::CornerRadius { nw: r, ne: 0, sw: r, se: 0 }, egui::CornerRadius { nw: 0, ne: r, sw: 0, se: r })
+        }
+    } else {
+        (egui::CornerRadius::same(t.radius_sm), egui::CornerRadius::same(t.radius_sm))
+    };
+    let resp = ui.interact(br, ui.scope_id().with(("cmd", b.id)), sense);
+    for prefix in h.button {
+        solidcraft_ui_registry::publish_handle(&handle(prefix, b.id), br.center());
+    }
+    solidcraft_ui_registry::publish_rect(&handle(h.button_rect, b.id), whole);
+    if b.run != b.id {
+        solidcraft_ui_registry::publish_handle(&handle(h.button_rect, b.run), br.center());
+    }
+    if resp.secondary_clicked() {
+        out.actions.push(Action::Menu { id: b.id.to_string(), at: resp.interact_pointer_pos().unwrap_or(br.left_bottom()) });
+    }
+    let background = painter.add(egui::Shape::Noop);
+    let split_id = b.split.map(|s| ui.scope_id().with(("family", s.key)));
+    let split_open = split_id.is_some_and(|id| crate::Menu::is_open(ui.ctx(), id.with("shared_menu")));
+    let br_active = !b.exit && (resp.is_pointer_button_down_on() || b.pressed);
+    let neutral = if br_active {
+        egui::Shape::Rect(egui::epaint::RectShape::new(br, br_radius, accent.soft, Stroke::new(1.0, accent.color), egui::StrokeKind::Inside))
+    } else if resp.hovered() && b.enabled {
+        egui::Shape::rect_filled(br, br_radius, t.hover)
+    } else {
+        egui::Shape::Noop
+    };
+    if !b.app_paints {
+        painter.set(background, neutral.clone());
+    }
+    if let Some(r) = row.reveal.filter(|r| r.id == b.id || r.id == b.run || (b.split.is_some() && b.covers.contains(&r.id))) {
+        paint_reveal(painter, whole, &accent, r.strength, true);
+        solidcraft_ui_registry::publish_rect(h.reveal, whole);
+    }
+    let side = button_icon_side(labels);
+    let icon_rect = Rect::from_center_size(pos2(br.center().x, whole.top() + if labels { 16.0 } else { whole.height() / 2.0 }), vec2(side, side));
+    crate::tint::button(painter, whole, t.radius_sm, t.toolbar, b.enabled);
+    crate::tint::icon(painter, icon_rect, b.icon, if b.enabled && !b.planned { 1.0 } else { 0.35 });
+    if !b.app_paints {
+        resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, ui.is_enabled() && b.enabled, b.name));
+    }
+    if pressed(&resp) && b.enabled {
+        out.actions.push(Action::Run { id: b.run.to_string(), rect: whole, place: Place::Button });
+    }
+    let mut drawn_button = Drawn { group: gi, index: bi, cell: false, whole, rect: br, response: resp, split: None, deferred: None };
+    if b.app_paints {
+        let label_slot = painter.add(egui::Shape::Noop);
+        drawn_button.deferred =
+            Some(Deferred { response: drawn_button.response.clone(), painter: painter.clone(), rect: whole, background, label_slot, neutral });
+    } else if let (Some(s), Some(split_id)) = (b.split, split_id) {
+        let ar = if labels {
+            Rect::from_min_max(pos2(whole.left(), br.bottom() + 1.0), pos2(whole.right(), whole.top() + 49.0))
+        } else {
+            Rect::from_min_max(pos2(br.right() + 1.0, whole.top()), whole.right_bottom())
+        };
+        let arrow = ui.interact(ar, split_id, Sense::click());
+        solidcraft_ui_registry::publish_handle(&handle(h.split, s.key), ar.center());
+        let ar_active = arrow.is_pointer_button_down_on() || split_open;
+        if ar_active {
+            painter.rect(ar, ar_radius, accent.soft, Stroke::new(1.0, accent.color), egui::StrokeKind::Inside);
+        } else if arrow.hovered() {
+            painter.rect_filled(ar, ar_radius, t.hover);
+        }
+        if (drawn_button.response.hovered() && b.enabled) || arrow.hovered() {
+            if !br_active && !ar_active {
+                painter.rect_stroke(br.union(ar), t.radius_sm, Stroke::new(1.0, t.border), egui::StrokeKind::Inside);
+                let divider = if labels {
+                    [pos2(whole.left() + 1.0, br.bottom() + 0.5), pos2(whole.right() - 1.0, br.bottom() + 0.5)]
+                } else {
+                    [pos2(br.right() + 0.5, whole.top() + 1.0), pos2(br.right() + 0.5, whole.bottom() - 1.0)]
+                };
+                painter.line_segment(divider, Stroke::new(1.0, t.border));
+            } else if br_active && !ar_active {
+                painter.rect_stroke(ar, ar_radius, Stroke::new(1.0, t.border), egui::StrokeKind::Inside);
+            } else if ar_active && !br_active {
+                painter.rect_stroke(br, br_radius, Stroke::new(1.0, t.border), egui::StrokeKind::Inside);
+            }
+        }
+        if labels {
+            let galley = button_galley(painter, s.title, ar.width() - 16.0, t.text);
+            painter.galley(pos2(ar.center().x - 4.0, label_top(whole, galley.size().y)), galley, t.text);
+            dropdown_arrow(painter, pos2(ar.right() - 6.0, ar.center().y), t.text_dim);
+        } else {
+            dropdown_arrow(painter, ar.center(), t.text_dim);
+        }
+        arrow.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, s.name));
+        drawn_button.split = Some(arrow);
+    } else if labels {
+        let color = if b.enabled && !b.planned { t.text } else { t.text_dim };
+        let galley = button_galley(painter, b.label, whole.width() - BUTTON_LABEL_PADDING, color);
+        painter.galley(pos2(whole.center().x, label_top(whole, galley.size().y)), galley, t.text);
+    }
+    drag_onto(painter, &drawn_button.response, b.id, Some(br), gi, &mut out.actions);
+    out.buttons.push(drawn_button);
+}
+
+/// Draws gallery cell `index` of group `group` (`at`) in `place` (its rect and its icon's side), as
+/// [`draw_button`] draws a button.
+fn draw_cell(ui: &egui::Ui, row: &Row, at: (usize, usize), c: &Button, place: (Rect, f32), sense: Sense, out: &mut Out) {
+    let t = Tokens::get();
+    let painter = ui.painter();
+    let (h, accent, (gi, index), (cell, icon)) = (&row.handles, row.accent, at, place);
+    let resp = ui.interact(cell, ui.scope_id().with(("cmd", c.id)), sense);
+    let (fill, stroke) = if c.pressed {
+        if accent.color == t.accent { (t.panel.lerp_to_gamma(icon_accent(c.icon), 0.18), icon_accent(c.icon)) } else { (accent.soft, accent.color) }
+    } else if resp.hovered() && c.enabled {
+        (t.hover, t.border)
+    } else {
+        (t.panel, t.border)
+    };
+    painter.rect(cell, t.radius_sm, fill, Stroke::new(1.0, stroke), egui::StrokeKind::Inside);
+    if let Some(r) = row.reveal.filter(|r| r.id == c.id) {
+        paint_reveal(painter, cell, &accent, r.strength, true);
+        solidcraft_ui_registry::publish_rect(h.reveal, cell);
+    }
+    crate::tint::button(painter, cell, t.radius_sm, fill, c.enabled);
+    crate::tint::icon(painter, Rect::from_center_size(cell.center(), vec2(icon, icon)), c.icon, if c.enabled { 1.0 } else { 0.35 });
+    for prefix in h.cell {
+        solidcraft_ui_registry::publish_target(&handle(prefix, c.id), cell);
+    }
+    resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, c.enabled, c.name));
+    if resp.secondary_clicked() {
+        out.actions.push(Action::Menu { id: c.id.to_string(), at: resp.interact_pointer_pos().unwrap_or(cell.left_bottom()) });
+    }
+    if pressed(&resp) && c.enabled {
+        out.actions.push(Action::Run { id: c.id.to_string(), rect: cell, place: Place::Cell });
+    }
+    drag_onto(painter, &resp, c.id, None, gi, &mut out.actions);
+    out.buttons.push(Drawn { group: gi, index, cell: true, whole: cell, rect: cell, response: resp, split: None, deferred: None });
+}
+
+/// A group's label as it was drawn.
+struct Heading {
+    response: egui::Response,
+    /// Hovered, and it has a menu.
+    hot: bool,
+    /// The search previews a command that is in its menu only.
+    previewed: bool,
+}
+
+/// Draws the label of group `gi` in `lr`, which opens its menu. `shown` is how many of its buttons
+/// show and whether its cells do.
+fn draw_heading(ui: &egui::Ui, row: &Row, (gi, group): (usize, &Group), lr: Rect, shown: (usize, bool), out: &mut Out) -> Heading {
+    let t = Tokens::get();
+    let painter = ui.painter();
+    let (h, accent, (large_drawn, cells)) = (&row.handles, row.accent, shown);
+    let exit = row.exit && gi + 1 == row.groups.len();
+    let lresp = ui.interact(lr, ui.scope_id().with(("panel", group.key)), Sense::click());
+    solidcraft_ui_registry::publish_handle(&handle(h.section, group.key), lr.center());
+    solidcraft_ui_registry::publish_target(&handle(h.section_target, group.key), lr);
+    // The commands this group has only in its menu (not drawn as a button or cell).
+    let drawn_ids: Vec<&str> = group
+        .buttons
+        .iter()
+        .take(large_drawn)
+        .flat_map(|b| if b.covers.is_empty() { vec![b.id] } else { b.covers.to_vec() })
+        .chain(group.cells.iter().filter(|_| cells).map(|c| c.id))
+        .collect();
+    let hidden = |id: &str| group.commands.contains(&id) && !drawn_ids.contains(&id);
+    let hidden_running = group.running.is_some_and(hidden);
+    let hidden_reveal = row.reveal.filter(|r| hidden(r.id));
+    let hot = lresp.hovered() && group.enabled;
+    if hidden_running && !group.open {
+        // Its command runs from the menu: the label shows it like a pressed button.
+        painter.rect(lr, t.radius_sm, accent.soft, Stroke::new(1.0, accent.color), egui::StrokeKind::Inside);
+        solidcraft_ui_registry::publish_rect(&handle(h.running, group.key), lr);
+    } else if group.open || hot {
+        painter.rect_filled(lr, t.radius_sm, if group.open { accent.soft } else { t.hover });
+    }
+    if let Some(r) = hidden_reveal.filter(|r| !r.preview) {
+        paint_reveal(painter, lr, &accent, r.strength, true);
+        solidcraft_ui_registry::publish_rect(h.reveal, lr);
+    }
+    let open = group.open || hidden_running;
+    let font = if open || hot { crate::type_face::semibold(t.font_caption) } else { FontId::proportional(t.font_caption) };
+    let label = section_label(painter, group.label, lr.width(), !exit);
+    let label_width = painter.layout_no_wrap(label.clone(), font, t.text_dim).size().x;
+    let ink = if open { accent.ink } else { t.text_dim };
+    text(ui, lr.center() - vec2(if exit { 0.0 } else { 6.0 }, 0.0), &label, t.font_caption, ink, open || hot);
+    if !exit {
+        dropdown_arrow(painter, pos2(lr.center().x + label_width / 2.0 + 1.0, lr.center().y + 0.5), ink);
+    }
+    if lresp.clicked() && group.enabled {
+        out.actions.push(Action::Section { group: gi });
+    }
+    Heading { response: lresp, hot, previewed: hidden_reveal.is_some_and(|r| r.preview) }
+}
+
 /// Draws the groups in `rect`, fitting them to its width. Overflow groups are shared menu
 /// definitions; `more_items` may provide entries in place of each group's default commands.
 pub fn show(ui: &mut egui::Ui, row: &Row, rect: Rect, more_items: &mut dyn FnMut(usize) -> Option<Vec<crate::Item>>) -> Out {
@@ -824,120 +1035,7 @@ pub fn show(ui: &mut egui::Ui, row: &Row, rect: Rect, more_items: &mut dyn FnMut
         for (bi, (b, button_width)) in group.buttons.iter().zip(button_widths.iter().copied()).take(large_drawn).enumerate() {
             let whole = Rect::from_min_size(pos2(button_x, top + 2.0), vec2(button_width, button_height));
             button_x += button_width + BUTTON_GAP;
-            let mut br = whole;
-            if b.split.is_some() {
-                if labels {
-                    br.max.y = whole.top() + 32.0;
-                } else {
-                    br.max.x -= 14.0;
-                }
-            }
-            let (br_radius, ar_radius) = if b.split.is_some() {
-                let r = t.radius_sm;
-                if labels {
-                    (egui::CornerRadius { nw: r, ne: r, sw: 0, se: 0 }, egui::CornerRadius { nw: 0, ne: 0, sw: r, se: r })
-                } else {
-                    (egui::CornerRadius { nw: r, ne: 0, sw: r, se: 0 }, egui::CornerRadius { nw: 0, ne: r, sw: 0, se: r })
-                }
-            } else {
-                (egui::CornerRadius::same(t.radius_sm), egui::CornerRadius::same(t.radius_sm))
-            };
-            let resp = ui.interact(br, ui.scope_id().with(("cmd", b.id)), Sense::click_and_drag());
-            for prefix in h.button {
-                solidcraft_ui_registry::publish_handle(&handle(prefix, b.id), br.center());
-            }
-            solidcraft_ui_registry::publish_rect(&handle(h.button_rect, b.id), whole);
-            if b.run != b.id {
-                solidcraft_ui_registry::publish_handle(&handle(h.button_rect, b.run), br.center());
-            }
-            if resp.secondary_clicked() {
-                out.actions.push(Action::Menu { id: b.id.to_string(), at: resp.interact_pointer_pos().unwrap_or(br.left_bottom()) });
-            }
-            let background = painter.add(egui::Shape::Noop);
-            let split_id = b.split.map(|s| ui.scope_id().with(("family", s.key)));
-            let split_open = split_id.is_some_and(|id| crate::Menu::is_open(ui.ctx(), id.with("shared_menu")));
-            let br_active = !b.exit && (resp.is_pointer_button_down_on() || b.pressed);
-            let neutral = if br_active {
-                egui::Shape::Rect(egui::epaint::RectShape::new(br, br_radius, accent.soft, Stroke::new(1.0, accent.color), egui::StrokeKind::Inside))
-            } else if resp.hovered() && b.enabled {
-                egui::Shape::rect_filled(br, br_radius, t.hover)
-            } else {
-                egui::Shape::Noop
-            };
-            if !b.app_paints {
-                painter.set(background, neutral.clone());
-            }
-            if let Some(r) = row.reveal.filter(|r| r.id == b.id || r.id == b.run || (b.split.is_some() && b.covers.contains(&r.id))) {
-                paint_reveal(&painter, whole, &accent, r.strength, true);
-                solidcraft_ui_registry::publish_rect(h.reveal, whole);
-            }
-            let side = button_icon_side(labels);
-            let icon_rect =
-                Rect::from_center_size(pos2(br.center().x, whole.top() + if labels { 16.0 } else { button_height / 2.0 }), vec2(side, side));
-            crate::tint::button(&painter, whole, t.radius_sm, t.toolbar, b.enabled);
-            crate::tint::icon(&painter, icon_rect, b.icon, if b.enabled && !b.planned { 1.0 } else { 0.35 });
-            if !b.app_paints {
-                resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, ui.is_enabled() && b.enabled, b.name));
-            }
-            if pressed(&resp) && b.enabled {
-                out.actions.push(Action::Run { id: b.run.to_string(), rect: whole, place: Place::Button });
-            }
-            let mut drawn_button = Drawn { group: gi, index: bi, cell: false, whole, rect: br, response: resp, split: None, deferred: None };
-            if b.app_paints {
-                let label_slot = painter.add(egui::Shape::Noop);
-                drawn_button.deferred = Some(Deferred {
-                    response: drawn_button.response.clone(),
-                    painter: painter.clone(),
-                    rect: whole,
-                    background,
-                    label_slot,
-                    neutral,
-                });
-            } else if let (Some(s), Some(split_id)) = (b.split, split_id) {
-                let ar = if labels {
-                    Rect::from_min_max(pos2(whole.left(), br.bottom() + 1.0), pos2(whole.right(), whole.top() + 49.0))
-                } else {
-                    Rect::from_min_max(pos2(br.right() + 1.0, whole.top()), whole.right_bottom())
-                };
-                let arrow = ui.interact(ar, split_id, Sense::click());
-                solidcraft_ui_registry::publish_handle(&handle(h.split, s.key), ar.center());
-                let ar_active = arrow.is_pointer_button_down_on() || split_open;
-                if ar_active {
-                    painter.rect(ar, ar_radius, accent.soft, Stroke::new(1.0, accent.color), egui::StrokeKind::Inside);
-                } else if arrow.hovered() {
-                    painter.rect_filled(ar, ar_radius, t.hover);
-                }
-                if (drawn_button.response.hovered() && b.enabled) || arrow.hovered() {
-                    if !br_active && !ar_active {
-                        painter.rect_stroke(br.union(ar), t.radius_sm, Stroke::new(1.0, t.border), egui::StrokeKind::Inside);
-                        let divider = if labels {
-                            [pos2(whole.left() + 1.0, br.bottom() + 0.5), pos2(whole.right() - 1.0, br.bottom() + 0.5)]
-                        } else {
-                            [pos2(br.right() + 0.5, whole.top() + 1.0), pos2(br.right() + 0.5, whole.bottom() - 1.0)]
-                        };
-                        painter.line_segment(divider, Stroke::new(1.0, t.border));
-                    } else if br_active && !ar_active {
-                        painter.rect_stroke(ar, ar_radius, Stroke::new(1.0, t.border), egui::StrokeKind::Inside);
-                    } else if ar_active && !br_active {
-                        painter.rect_stroke(br, br_radius, Stroke::new(1.0, t.border), egui::StrokeKind::Inside);
-                    }
-                }
-                if labels {
-                    let galley = button_galley(&painter, s.title, ar.width() - 16.0, t.text);
-                    painter.galley(pos2(ar.center().x - 4.0, label_top(whole, galley.size().y)), galley, t.text);
-                    dropdown_arrow(&painter, pos2(ar.right() - 6.0, ar.center().y), t.text_dim);
-                } else {
-                    dropdown_arrow(&painter, ar.center(), t.text_dim);
-                }
-                arrow.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, s.name));
-                drawn_button.split = Some(arrow);
-            } else if labels {
-                let color = if b.enabled && !b.planned { t.text } else { t.text_dim };
-                let galley = button_galley(&painter, b.label, whole.width() - BUTTON_LABEL_PADDING, color);
-                painter.galley(pos2(whole.center().x, label_top(whole, galley.size().y)), galley, t.text);
-            }
-            drag_onto(&painter, &drawn_button.response, b.id, Some(br), gi, &mut out.actions);
-            out.buttons.push(drawn_button);
+            draw_button(ui, row, (gi, bi), b, whole, Sense::click_and_drag(), &mut out);
         }
         if cells {
             // A quiet rule sets the gallery apart from the large button before it.
@@ -948,37 +1046,7 @@ pub fn show(ui: &mut egui::Ui, row: &Row, rect: Rect, more_items: &mut dyn FnMut
             );
             for (index, c) in group.cells.iter().enumerate() {
                 let cell = gallery_cell(pos2(button_x, top), index, labels, row.small_icons);
-                let resp = ui.interact(cell, ui.scope_id().with(("cmd", c.id)), Sense::click_and_drag());
-                let (fill, stroke) = if c.pressed {
-                    if accent.color == t.accent {
-                        (t.panel.lerp_to_gamma(icon_accent(c.icon), 0.18), icon_accent(c.icon))
-                    } else {
-                        (accent.soft, accent.color)
-                    }
-                } else if resp.hovered() && c.enabled {
-                    (t.hover, t.border)
-                } else {
-                    (t.panel, t.border)
-                };
-                painter.rect(cell, t.radius_sm, fill, Stroke::new(1.0, stroke), egui::StrokeKind::Inside);
-                if let Some(r) = row.reveal.filter(|r| r.id == c.id) {
-                    paint_reveal(&painter, cell, &accent, r.strength, true);
-                    solidcraft_ui_registry::publish_rect(h.reveal, cell);
-                }
-                crate::tint::button(&painter, cell, t.radius_sm, fill, c.enabled);
-                crate::tint::icon(&painter, Rect::from_center_size(cell.center(), vec2(15.0, 15.0)), c.icon, if c.enabled { 1.0 } else { 0.35 });
-                for prefix in h.cell {
-                    solidcraft_ui_registry::publish_target(&handle(prefix, c.id), cell);
-                }
-                resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, c.enabled, c.name));
-                if resp.secondary_clicked() {
-                    out.actions.push(Action::Menu { id: c.id.to_string(), at: resp.interact_pointer_pos().unwrap_or(cell.left_bottom()) });
-                }
-                if pressed(&resp) && c.enabled {
-                    out.actions.push(Action::Run { id: c.id.to_string(), rect: cell, place: Place::Cell });
-                }
-                drag_onto(&painter, &resp, c.id, None, gi, &mut out.actions);
-                out.buttons.push(Drawn { group: gi, index, cell: true, whole: cell, rect: cell, response: resp, split: None, deferred: None });
+                draw_cell(ui, row, (gi, index), c, (cell, 15.0), Sense::click_and_drag(), &mut out);
             }
         }
         // The label row is also the group's menu button. The group area ends 1 px above the
@@ -988,44 +1056,7 @@ pub fn show(ui: &mut egui::Ui, row: &Row, rect: Rect, more_items: &mut dyn FnMut
             pos2(px + CARD_INSET, top + group_height - section_height(row.small_icons) - (CARD_INSET - 1.0)),
             vec2((width - 2.0 * CARD_INSET).max(0.0), section_height(row.small_icons)),
         );
-        let lresp = ui.interact(lr, ui.scope_id().with(("panel", group.key)), Sense::click());
-        solidcraft_ui_registry::publish_handle(&handle(h.section, group.key), lr.center());
-        solidcraft_ui_registry::publish_target(&handle(h.section_target, group.key), lr);
-        // The commands this group has only in its menu (not drawn as a button or cell).
-        let drawn_ids: Vec<&str> = group
-            .buttons
-            .iter()
-            .take(large_drawn)
-            .flat_map(|b| if b.covers.is_empty() { vec![b.id] } else { b.covers.to_vec() })
-            .chain(group.cells.iter().filter(|_| cells).map(|c| c.id))
-            .collect();
-        let hidden = |id: &str| group.commands.contains(&id) && !drawn_ids.contains(&id);
-        let hidden_running = group.running.is_some_and(hidden);
-        let hidden_reveal = row.reveal.filter(|r| hidden(r.id));
-        let hot = lresp.hovered() && group.enabled;
-        if hidden_running && !group.open {
-            // Its command runs from the menu: the label shows it like a pressed button.
-            painter.rect(lr, t.radius_sm, accent.soft, Stroke::new(1.0, accent.color), egui::StrokeKind::Inside);
-            solidcraft_ui_registry::publish_rect(&handle(h.running, group.key), lr);
-        } else if group.open || hot {
-            painter.rect_filled(lr, t.radius_sm, if group.open { accent.soft } else { t.hover });
-        }
-        if let Some(r) = hidden_reveal.filter(|r| !r.preview) {
-            paint_reveal(&painter, lr, &accent, r.strength, true);
-            solidcraft_ui_registry::publish_rect(h.reveal, lr);
-        }
-        let open = group.open || hidden_running;
-        let font = if open || hot { crate::type_face::semibold(t.font_caption) } else { FontId::proportional(t.font_caption) };
-        let label = section_label(&painter, group.label, lr.width(), !exit);
-        let label_width = painter.layout_no_wrap(label.clone(), font, t.text_dim).size().x;
-        let ink = if open { accent.ink } else { t.text_dim };
-        text(ui, lr.center() - vec2(if exit { 0.0 } else { 6.0 }, 0.0), &label, t.font_caption, ink, open || hot);
-        if !exit {
-            dropdown_arrow(&painter, pos2(lr.center().x + label_width / 2.0 + 1.0, lr.center().y + 0.5), ink);
-        }
-        if lresp.clicked() && group.enabled {
-            out.actions.push(Action::Section { group: gi });
-        }
+        let Heading { response: lresp, hot, previewed } = draw_heading(ui, row, (gi, group), lr, (large_drawn, cells), &mut out);
         let group_rect = Rect::from_min_max(pos2(px, top + 2.0), pos2(px + width, rect.bottom()));
         solidcraft_ui_registry::publish_rect(&handle(h.group, group.key), group_rect);
         // Dropped on the group's free space (all of a collapsed group): the command goes to its
@@ -1051,7 +1082,7 @@ pub fn show(ui: &mut egui::Ui, row: &Row, rect: Rect, more_items: &mut dyn FnMut
             cells,
             slots,
             hot: group.enabled && !exit && (hot || collapsed_hovered),
-            previewed: hidden_reveal.is_some_and(|r| r.preview),
+            previewed,
         });
         px += width;
         painter.line_segment([pos2(px, top + 4.0), pos2(px, top + group_height - 3.0)], t.tertiary_border(t.border));

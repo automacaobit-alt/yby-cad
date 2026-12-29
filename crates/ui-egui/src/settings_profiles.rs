@@ -115,6 +115,7 @@ const PROFILE_KEYS: &[&str] = &[
     "ribbon_labels",
     "ribbon_menus_follow_hover",
     "ribbon_menus_skip_pinned",
+    "ribbon_place",
     "ribbon_reveal",
     "ribbon_small_icons",
     "ribbon_tabs_only",

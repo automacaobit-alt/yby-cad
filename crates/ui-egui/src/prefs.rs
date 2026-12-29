@@ -898,6 +898,39 @@ impl NavigatorPosition {
     }
 }
 
+/// Where the ribbon goes: a row on top, or a column at an edge, in reach of a thumb on a tablet.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum RibbonPlace {
+    /// Also what a value this version doesn't know reads as (`lenient`).
+    #[default]
+    Top,
+    Left,
+    Right,
+}
+
+impl RibbonPlace {
+    pub const ALL: [Self; 3] = [Self::Top, Self::Left, Self::Right];
+
+    /// The saved value.
+    pub fn id(self) -> &'static str {
+        match self {
+            Self::Top => "top",
+            Self::Left => "left",
+            Self::Right => "right",
+        }
+    }
+
+    /// The edge its column takes; None on top.
+    pub fn side(self) -> Option<crate::ui_kit::frame::Side> {
+        match self {
+            Self::Top => None,
+            Self::Left => Some(crate::ui_kit::frame::Side::Left),
+            Self::Right => Some(crate::ui_kit::frame::Side::Right),
+        }
+    }
+}
+
 /// How the custom view gizmo colours its body.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -8915,6 +8948,7 @@ mod tests {
             ("construct_menu_groups", json!(false), PAGE_LAYOUT),
             ("ribbon_menus_follow_hover", json!(true), PAGE_LAYOUT),
             ("ribbon_menus_skip_pinned", json!(true), PAGE_LAYOUT),
+            ("ribbon_place", json!("left"), PAGE_LAYOUT),
             ("ribbon_small_icons", json!(true), PAGE_LAYOUT),
             ("ribbon_help", json!(false), PAGE_LAYOUT),
             ("history_sketches", json!("under_feature"), PAGE_LAYOUT),

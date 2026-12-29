@@ -20,6 +20,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use serde_json::{Value, json};
 use solidcraft_engine::{CommandSpec, command_specs};
 
+use crate::prefs::RibbonPlace;
 use crate::ui_kit::Item;
 use crate::{SolveApp, ui_kit};
 
@@ -730,10 +731,22 @@ pub fn toolbar_items(app: &SolveApp) -> Vec<Item> {
         // With every tab hidden there is no tab to customise.
         v.push(Item::sep());
         // Fold the ribbon to its tab row, or show it whole again (#10112).
-        let on = app.preferences.ribbon_tabs_only;
-        let item = crate::context_menu::cmd(app, "view.ribbon_tabs_only", "Ribbon Tabs Only").with(json!({ "on": !on }));
-        let item = crate::context_menu::checked_choice(app, item, &json!(on));
-        v.push(if on { item.key("") } else { item });
+        // The ribbon's column always shows its tools.
+        if crate::toolbar::side(app).is_none() {
+            let on = app.preferences.ribbon_tabs_only;
+            let item = crate::context_menu::cmd(app, "view.ribbon_tabs_only", "Ribbon Tabs Only").with(json!({ "on": !on }));
+            let item = crate::context_menu::checked_choice(app, item, &json!(on));
+            v.push(if on { item.key("") } else { item });
+        }
+        let places = RibbonPlace::ALL.map(|place| {
+            let label = match place {
+                RibbonPlace::Top => "Toolbar on Top",
+                RibbonPlace::Left => "Toolbar on the Left",
+                RibbonPlace::Right => "Toolbar on the Right",
+            };
+            Item::action("ui.toolbarPlace", label, "").with(json!({ "place": place.id() })).checked(app.preferences.ribbon_place == place)
+        });
+        v.extend(places);
         if !crate::workspace::visible_tabs(app).contains(&app.ui.tab.as_str()) {
             return v;
         }
@@ -759,6 +772,11 @@ pub fn run(app: &mut SolveApp, action: &str, p: &Value) {
         "ui.toolbarReset" => reset(app, &tab),
         "ui.toolbarCustomize" => app.toolbar_custom.customizing = true,
         "ui.toolbarTab" => crate::workspace::set_tab_shown(app, &tab, p.get("shown").and_then(Value::as_bool).unwrap_or(true)),
+        "ui.toolbarPlace" => {
+            if let Some(place) = RibbonPlace::ALL.into_iter().find(|place| p.get("place").and_then(Value::as_str) == Some(place.id())) {
+                app.preferences.ribbon_place = place;
+            }
+        }
         "ui.shortcutPin" => app.sbox.toggle_pin(id),
         "ui.quickAccessAdd" => {
             if let Err(e) = quick_add(app, id) {

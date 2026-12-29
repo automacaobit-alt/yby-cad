@@ -1,0 +1,83 @@
+{
+  "ar": {
+    "Toolbar on Top": "شريط الأدوات في الأعلى",
+    "Toolbar on the Left": "شريط الأدوات على اليسار",
+    "Toolbar on the Right": "شريط الأدوات على اليمين",
+    "prefs.ribbon_place": "مكان الشريط",
+    "prefs.ribbon_place.left": "يسار",
+    "prefs.ribbon_place.right": "يمين",
+    "prefs.ribbon_place.top": "أعلى"
+  },
+  "de": {
+    "Toolbar on Top": "Werkzeugleiste oben",
+    "Toolbar on the Left": "Werkzeugleiste links",
+    "Toolbar on the Right": "Werkzeugleiste rechts",
+    "prefs.ribbon_place": "Leistenposition",
+    "prefs.ribbon_place.left": "Links",
+    "prefs.ribbon_place.right": "Rechts",
+    "prefs.ribbon_place.top": "Oben"
+  },
+  "en": {
+    "Toolbar on Top": "Toolbar on Top",
+    "Toolbar on the Left": "Toolbar on the Left",
+    "Toolbar on the Right": "Toolbar on the Right",
+    "prefs.ribbon_place": "Toolbar place",
+    "prefs.ribbon_place.left": "Left",
+    "prefs.ribbon_place.right": "Right",
+    "prefs.ribbon_place.top": "Top"
+  },
+  "he": {
+    "Toolbar on Top": "סרגל הכלים למעלה",
+    "Toolbar on the Left": "סרגל הכלים משמאל",
+    "Toolbar on the Right": "סרגל הכלים מימין",
+    "prefs.ribbon_place": "מיקום הסרגל",
+    "prefs.ribbon_place.left": "שמאל",
+    "prefs.ribbon_place.right": "ימין",
+    "prefs.ribbon_place.top": "למעלה"
+  },
+  "ja": {
+    "Toolbar on Top": "ツールバーを上に",
+    "Toolbar on the Left": "ツールバーを左に",
+    "Toolbar on the Right": "ツールバーを右に",
+    "prefs.ribbon_place": "ツールバーの位置",
+    "prefs.ribbon_place.left": "左",
+    "prefs.ribbon_place.right": "右",
+    "prefs.ribbon_place.top": "上"
+  },
+  "ko": {
+    "Toolbar on Top": "도구 모음을 위에",
+    "Toolbar on the Left": "도구 모음을 왼쪽에",
+    "Toolbar on the Right": "도구 모음을 오른쪽에",
+    "prefs.ribbon_place": "도구 모음 위치",
+    "prefs.ribbon_place.left": "왼쪽",
+    "prefs.ribbon_place.right": "오른쪽",
+    "prefs.ribbon_place.top": "위"
+  },
+  "pt-BR": {
+    "Toolbar on Top": "Menu em cima",
+    "Toolbar on the Left": "Menu à esquerda",
+    "Toolbar on the Right": "Menu à direita",
+    "prefs.ribbon_place": "Lugar do menu",
+    "prefs.ribbon_place.left": "À esquerda",
+    "prefs.ribbon_place.right": "À direita",
+    "prefs.ribbon_place.top": "Em cima"
+  },
+  "vi": {
+    "Toolbar on Top": "Thanh công cụ ở trên",
+    "Toolbar on the Left": "Thanh công cụ bên trái",
+    "Toolbar on the Right": "Thanh công cụ bên phải",
+    "prefs.ribbon_place": "Vị trí thanh công cụ",
+    "prefs.ribbon_place.left": "Trái",
+    "prefs.ribbon_place.right": "Phải",
+    "prefs.ribbon_place.top": "Trên"
+  },
+  "zh": {
+    "Toolbar on Top": "工具栏在上方",
+    "Toolbar on the Left": "工具栏在左侧",
+    "Toolbar on the Right": "工具栏在右侧",
+    "prefs.ribbon_place": "工具栏位置",
+    "prefs.ribbon_place.left": "左侧",
+    "prefs.ribbon_place.right": "右侧",
+    "prefs.ribbon_place.top": "上方"
+  }
+}
