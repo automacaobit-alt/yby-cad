@@ -36,8 +36,11 @@ await sleep(3000);
 if (shown) execSync(shown, { stdio: "inherit" });
 const started = Date.now();
 const ready = await execute("appearance.photo", { finish: "oak" });
+// The emulator draws the page by software and leaves the photo little time: a small one will do.
+const [width, height] = [160, 120];
+await execute("render.settings.set", { name: ready.setup, set: { width, height } });
 const { job } = await execute("render.start", { setup: ready.setup });
-console.log(`photo of ${ready.width} x ${ready.height}`);
+console.log(`photo of ${width} x ${height}, for ${ready.width} x ${ready.height}`);
 for (let last = -1; ; await sleep(2000)) {
   const status = await execute("render.status", { job });
   if (status.error) throw new Error(JSON.stringify(status.error));
