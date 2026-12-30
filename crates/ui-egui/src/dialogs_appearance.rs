@@ -115,9 +115,30 @@ fn detach_preset(k: &mut Ap) {
     k.preset_id = None;
 }
 
+/// `text` in lowercase, its Latin accents dropped.
+fn plain(text: &str) -> String {
+    let letter = |c| match c {
+        'á' | 'à' | 'â' | 'ã' | 'ä' => 'a',
+        'é' | 'è' | 'ê' | 'ë' => 'e',
+        'í' | 'ì' | 'î' | 'ï' => 'i',
+        'ó' | 'ò' | 'ô' | 'õ' | 'ö' => 'o',
+        'ú' | 'ù' | 'û' | 'ü' => 'u',
+        'ç' => 'c',
+        c => c,
+    };
+    text.to_lowercase().chars().map(letter).collect()
+}
+
+/// Whether the look or category `name`, as this language shows it, has `query` in it, accents aside.
+pub(crate) fn shown_matches(name: &str, query: &str) -> bool {
+    plain(solidcraft_ui_text::tr_label(name)).contains(&plain(query))
+}
+
 fn matches_library_filter(look: &Look, category: Option<&str>, query: &str, only_available: bool) -> bool {
     category.is_none_or(|category| look.category == category)
-        && (look.name.to_lowercase().contains(query) || look.preset.as_ref().is_some_and(|p| p.id.to_lowercase().contains(query)))
+        && (look.name.to_lowercase().contains(query)
+            || shown_matches(&look.name, query)
+            || look.preset.as_ref().is_some_and(|p| p.id.to_lowercase().contains(query)))
         && (!only_available || preset_available(look))
 }
 

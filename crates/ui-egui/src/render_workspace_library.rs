@@ -522,8 +522,8 @@ fn library_tip(app: &SolveApp, id: &str, entry: &Value, used: &[Value]) -> Strin
     let sources = if sources.is_empty() { String::new() } else { format!("\n{sources}") };
     let tip = format!(
         "{}\n{}\n{}: {} · {}: {}\n{}: {} · {}: {}\n{}: {} {}\n{}",
-        entry["name"].as_str().unwrap_or(id),
-        entry["category"].as_str().or_else(|| entry["family"].as_str()).unwrap_or(tr!(app, "render.library_in_design")),
+        entry["name"].as_str().map_or(id, solidcraft_ui_text::tr_label),
+        entry["category"].as_str().or_else(|| entry["family"].as_str()).map_or(tr!(app, "render.library_in_design"), solidcraft_ui_text::tr_label),
         tr!(app, "render.library_metallic"),
         scalar(&p["pbr"]["metallic"]),
         tr!(app, "render.library_roughness"),
@@ -576,13 +576,19 @@ fn matches_entry(entry: &Value, query: &str, category: &str, availability: &str)
         _ => true,
     };
     let source = entry.get("resource").unwrap_or(entry);
+    // The words shown match too, and a plain letter matches an accented one: "plastico".
+    let shown = ["name", "category"]
+        .iter()
+        .filter_map(|field| source.get(*field)?.as_str())
+        .any(|text| crate::dialogs_appearance::shown_matches(text, query));
     let query = query.to_lowercase();
     admitted
         && (category.is_empty() || entry["category"].as_str() == Some(category))
-        && ["id", "name", "category", "family", "description", "domains", "process", "intended_use", "tags"]
-            .iter()
-            .filter_map(|field| source.get(*field))
-            .any(|field| field.to_string().to_lowercase().contains(&query))
+        && (shown
+            || ["id", "name", "category", "family", "description", "domains", "process", "intended_use", "tags"]
+                .iter()
+                .filter_map(|field| source.get(*field))
+                .any(|field| field.to_string().to_lowercase().contains(&query)))
 }
 
 pub(crate) fn library_title(app: &SolveApp) -> String {
@@ -1108,27 +1114,49 @@ fn selected_looks<'a>(app: &mut SolveApp, looks: &'a mut DesignLooks) -> &'a [Va
 
 fn category(entry: &Value) -> &'static str {
     let source = entry.get("resource").unwrap_or(entry);
-    let label = source["category"].as_str().or_else(|| source["name"].as_str()).unwrap_or("").to_lowercase();
-    if label.contains("wood") {
-        "wood"
-    } else if label.contains("paint") || label.contains("coating") {
-        "paint"
-    } else if label.contains("plastic") || label.contains("abs") || label.contains("rubber") || label.contains("polymer") {
-        "plastic"
-    } else if ["metal", "alumin", "steel", "iron", "brass", "copper", "titanium", "chrome"].iter().any(|word| label.contains(word)) {
-        "metal"
-    } else {
-        "other"
-    }
+    let text = |field: &str| source[field].as_str().unwrap_or("").to_lowercase();
+    // A reference has no category: its own name says more than its family.
+    ["category", "name", "family"].into_iter().map(|field| material_group(&text(field))).find(|group| *group != "other").unwrap_or("other")
+}
+
+/// The filter button a material's lowercase `label` belongs to, or "other".
+fn material_group(label: &str) -> &'static str {
+    const GROUPS: [(&str, &[&str]); 8] = [
+        ("wood", &["wood", "timber", "oak", "walnut", "beech", "maple", "birch", "teak", "cedar"]),
+        ("paint", &["paint", "coating"]),
+        ("plastic", &["plastic", "abs", "rubber", "polymer", "acrylic", "polycarbonate", "vinyl"]),
+        ("metal", &["metal", "alumin", "steel", "iron", "brass", "copper", "titanium", "chrome", "bronze"]),
+        ("leather", &["leather", "suede"]),
+        ("fabric", &["fabric", "textile", "velvet", "felt", "wool", "cotton", "linen weave", "canvas", "nylon"]),
+        ("glass", &["glass"]),
+        ("stone", &["stone", "marble", "granite", "slate", "basalt", "concrete", "brick", "tile", "ceramic", "porcelain", "terrazzo"]),
+    ];
+    // Glass fibre is in a composite, not a pane.
+    let fibre = label.contains("fibre") || label.contains("fiber");
+    GROUPS
+        .iter()
+        .find(|(group, words)| !(fibre && *group == "glass") && words.iter().any(|word| label.contains(word)))
+        .map_or("other", |(group, _)| group)
+}
+
+/// Whether the entry is only a description to read: nothing paints a body with it yet.
+fn reference_only(entry: &Value) -> bool {
+    entry.pointer("/projection/status").and_then(Value::as_str) == Some("specification_only")
+}
+
+/// An entry's place in the library: what goes on now, what is blocked, then the references.
+fn rank(entry: &Value) -> u8 {
+    if reference_only(entry) { 2 } else { u8::from(entry["available"] == false) }
 }
 
 fn applicable(entry: &Value, selected: &[Value], used: &[Value]) -> bool {
     usage_for(entry, used).is_some()
         || user_count(entry) > 0
-        || selected.iter().any(|look| {
-            let same_category = category(entry) != "other" && category(entry) == category(look);
-            same_category || tile_sphere(entry).kind == tile_sphere(look).kind
-        })
+        || !reference_only(entry)
+            && selected.iter().any(|look| {
+                let same_category = category(entry) != "other" && category(entry) == category(look);
+                same_category || tile_sphere(entry).kind == tile_sphere(look).kind
+            })
 }
 
 fn browse_contents(app: &mut SolveApp, ui: &mut egui::Ui, stage_card: bool) {
@@ -1208,27 +1236,30 @@ fn browse_contents(app: &mut SolveApp, ui: &mut egui::Ui, stage_card: bool) {
     if stage_card {
         entries.retain(|(kind, _, _)| LOOK_KINDS.contains(&kind.as_str()));
     }
-    egui::ScrollArea::horizontal().id_salt("render_library_chips").scroll_bar_visibility(egui::scroll_area::ScrollBarVisibility::AlwaysHidden).show(
-        ui,
-        |ui| {
-            ui.horizontal(|ui| {
-                for (id, label) in
-                    [("", "ui.all"), ("metal", "render.category_metal"), ("plastic", "render.category_plastic"), ("paint", "render.category_paint")]
-                {
-                    if ui_kit::choice_chip(ui, &format!("render-library-{id}"), app.tr_by_id(label), view.category == id).clicked() {
-                        view.category = id.into();
-                    }
-                }
-            });
-        },
-    );
+    ui.horizontal_wrapped(|ui| {
+        for (id, label) in [
+            ("", "ui.all"),
+            ("metal", "render.category_metal"),
+            ("wood", "render.category_wood"),
+            ("plastic", "render.category_plastic"),
+            ("fabric", "render.category_fabric"),
+            ("leather", "render.category_leather"),
+            ("glass", "render.category_glass"),
+            ("stone", "render.category_stone"),
+            ("paint", "render.category_paint"),
+        ] {
+            if ui_kit::choice_chip(ui, &format!("render-library-{id}"), app.tr_by_id(label), view.category == id).clicked() {
+                view.category = id.into();
+            }
+        }
+    });
     let used = view.in_design(app).unwrap_or_default();
     let selected = selected_looks(app, &mut view.looks);
     let query = if view.collection == 0 { &view.query } else { &view.collection_query };
     entries.retain(|(_, _, entry)| {
         matches_entry(entry, query, "", &view.availability) && (view.category.is_empty() || category(entry) == view.category)
     });
-    entries.sort_by_key(|(_, _, entry)| !applicable(entry, selected, &used));
+    entries.sort_by_key(|(_, _, entry)| (!applicable(entry, selected, &used), rank(entry)));
     let applicable_count = entries.iter().take_while(|(_, _, entry)| applicable(entry, selected, &used)).count();
     let tips: Vec<_> = entries.iter().map(|(_, id, entry)| library_tip(app, id, entry, &used)).collect();
     let identities: Vec<_> = entries.iter().map(|(_, id, _)| format!("render:library:{id}")).collect();
@@ -1250,7 +1281,7 @@ fn browse_contents(app: &mut SolveApp, ui: &mut egui::Ui, stage_card: bool) {
                         .zip(&tips)
                         .map(|(((kind, id, entry), identity), tip)| ui_kit::SphereTile {
                             id: identity,
-                            name: entry["name"].as_str().unwrap_or(id),
+                            name: entry["name"].as_str().map_or(id.as_str(), solidcraft_ui_text::tr_label),
                             sphere: tile_sphere(entry),
                             selected: view.kind == *kind && view.selected.as_ref() == Some(id),
                             users: usage_for(entry, &used).map_or_else(|| user_count(entry), user_count),
@@ -1277,14 +1308,19 @@ fn browse_contents(app: &mut SolveApp, ui: &mut egui::Ui, stage_card: bool) {
                         } else if index == applicable_count && applicable_count > 0 {
                             ui_kit::text(ui, tr!(app, "render.library_other"), ui_kit::Text::Inline);
                         }
-                        let mut item = ui_kit::MenuItem::new(id, entry["name"].as_str().unwrap_or(id), "appearance");
+                        let mut item =
+                            ui_kit::MenuItem::new(id, entry["name"].as_str().map_or(id.as_str(), solidcraft_ui_text::tr_label), "appearance");
                         item.highlighted = view.kind == *kind && view.selected.as_ref() == Some(id);
                         let r = item.search_row(
                             ui,
                             query,
                             &format!(
                                 "{} / {}",
-                                if kind == "appearances" { entry["category"].as_str().unwrap_or(tr!(app, "render.library_in_design")) } else { id },
+                                if kind == "appearances" {
+                                    entry["category"].as_str().map_or(tr!(app, "render.library_in_design"), solidcraft_ui_text::tr_label)
+                                } else {
+                                    id
+                                },
                                 short_availability(app, entry.pointer("/projection/status").and_then(Value::as_str))
                             ),
                             None,
@@ -1431,7 +1467,7 @@ pub(super) fn review_open(app: &SolveApp) -> bool {
 pub(super) fn inspect(app: &mut SolveApp, ui: &mut egui::Ui) {
     let mut view = std::mem::take(&mut app.render_workspace.view.library);
     if let Some(id) = view.selected.clone() {
-        ui.strong(view.details.as_ref().and_then(|d| d["resource"]["name"].as_str()).unwrap_or(&id));
+        ui.strong(view.details.as_ref().and_then(|d| d["resource"]["name"].as_str()).map_or(id.as_str(), solidcraft_ui_text::tr_label));
         if view.kind != "appearances" {
             ui.small(&id);
         }
@@ -2796,6 +2832,40 @@ mod studio_browser_tests {
         entries.sort_by_key(|entry| !applicable(entry, selected, &used));
         assert_eq!(entries, [selected_match, used[0].clone(), finish_match, unrelated]);
         assert!(applicable(&used[0], &[], &used), "used looks remain applicable with nothing selected");
+    }
+
+    /// The library is found by the words it shows, in the person's language and without accents;
+    /// its groups hold the looks that go on a body; references come last.
+    #[test]
+    fn the_library_reads_in_portuguese_groups_its_looks_and_ends_with_the_references() {
+        let mut h = Harness::new();
+        let mut view = View::default();
+        refresh(&mut h.app, &mut view).unwrap();
+        let named = |name: &str| view.entries.iter().find(|e| e["name"] == name).unwrap_or_else(|| panic!("no {name}"));
+        for (name, group) in [
+            ("Leather - Black", "leather"),
+            ("Velvet - Navy Blue", "fabric"),
+            ("Fabric - Red Nylon", "fabric"),
+            ("Wood - Zebrano", "wood"),
+            ("Brick - Red", "stone"),
+            ("Tile - White", "stone"),
+            ("ABS - Blue", "plastic"),
+            ("Titanium", "metal"),
+            ("Carbon Fiber - Matte", "other"),
+        ] {
+            assert_eq!(category(named(name)), group, "{name}");
+        }
+        let _language = solidcraft_ui_text::scope("pt-BR");
+        for (name, query) in
+            [("Leather - Black", "couro"), ("Tile - Blue", "Azulejo"), ("Fabric - Red Nylon", "nailon"), ("Leather - Black", "leather")]
+        {
+            assert!(matches_entry(named(name), query, "", "all"), "{name} by {query}");
+        }
+        assert!(!matches_entry(named("Leather - Black"), "tijolo", "", "all"));
+        let mut entries: Vec<_> = view.entries.iter().collect();
+        entries.sort_by_key(|entry| (!applicable(entry, &[], &[]), rank(entry)));
+        let first = entries.iter().position(|entry| reference_only(entry)).expect("references are listed");
+        assert!(first > 100 && entries.iter().skip(first).all(|entry| reference_only(entry)));
     }
 
     #[test]
