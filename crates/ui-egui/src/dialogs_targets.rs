@@ -168,6 +168,22 @@ pub(crate) fn join_default_targets(s: &Session, d: &Dialog) -> Vec<String> {
     default_targets(s, d, crate::op_auto::JOIN).0
 }
 
+/// [`join_default_targets`] for one of a window's commands. Faces of several bodies extrude each
+/// by itself, and each Join takes the body its own face is on (`face_body`) where the window's
+/// default names the first face's: joined to that one, the others became bodies apart.
+pub(crate) fn for_command(default: &[String], params: &serde_json::Map<String, Value>) -> Vec<String> {
+    let mut targets = default.to_vec();
+    if let Some(own) = params.get("face_body").and_then(Value::as_str)
+        && let Some(first) = targets.first_mut()
+        && first != own
+    {
+        *first = own.to_owned();
+        let mut seen = std::collections::BTreeSet::new();
+        targets.retain(|name| seen.insert(name.clone()));
+    }
+    targets
+}
+
 /// The bodies Target Bodies fill in with ([`sync`]), and among them each side's To body
 /// ([`TO_PICKS`]).
 /// - Nothing picked to make the material from yet: none (All), until a face or profile says
@@ -474,7 +490,8 @@ fn stored_targets(kind: &FeatureKind) -> (&[solidcraft_engine::doc::BodyName], b
 /// What OK sends for Target Bodies: the bodies in the box as `targets`, or with none
 /// `all_bodies_touched`, every body the feature meets. Either way `participants` is empty:
 /// Target Bodies alone say which bodies take part, so an edit drops the participants stored
-/// before (the bodies shown when it was made, #2464). The one exception: an edited feature that
+/// before (the bodies shown when it was made, #2464). A Join's default follows each command's own
+/// face ([`for_command`]). The one exception: an edited feature that
 /// took part in every body (`*`) or every body of a part (`*component:<id>`) and is left at All
 /// keeps that. Nothing while the window has no
 /// Target Bodies (New Body, or a window without them).
@@ -487,6 +504,10 @@ pub(crate) fn put(d: &Dialog, params: &mut Value) {
         map.remove("targets");
         map.remove("target_features");
         map.insert("all_bodies_touched".into(), json!(true));
+    } else if operation(&d.kind) == Some(crate::op_auto::JOIN) && !d.auto_targets.by_hand && input.items.body_names() == d.auto_targets.added {
+        map.remove("target_features");
+        let targets = for_command(&d.auto_targets.added, map);
+        map.insert("targets".into(), json!(targets));
     } else {
         map.remove("targets");
         map.remove("target_features");

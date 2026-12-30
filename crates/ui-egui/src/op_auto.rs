@@ -347,7 +347,8 @@ fn check_commands(cmds: &[(String, Value)], revision: u64, shown: Option<Vec<Str
         map.remove("all_bodies_touched");
         map.insert("participants".into(), Value::Array(Vec::new()));
         if !join_targets.is_empty() {
-            map.insert("targets".into(), Value::from(join_targets.to_vec()));
+            let targets = crate::dialogs::targets::for_command(join_targets, map);
+            map.insert("targets".into(), Value::from(targets));
         } else if let Some(shown) = &shown {
             map.insert("targets".into(), Value::from(shown.clone()));
         } else {
