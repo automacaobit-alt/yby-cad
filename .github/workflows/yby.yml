@@ -415,6 +415,27 @@ jobs:
           echo "$TRUNK_SHA256  $archive" | sha256sum -c -
           tar -xzf "$archive" -C "$HOME/.local/bin"
           echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+      # O trunk usa o que ja estiver nesta pasta, em vez de baixar o dele.
+      - name: Instalar o wasm-opt com pilha maior
+        env:
+          BINARYEN_SHA256: e959f2170af4c20c552e9de3a0253704d6a9d2766e8fdb88e4d6ac4bae9388fe
+        run: |
+          archive="$RUNNER_TEMP/binaryen.tar.gz"
+          curl -fsSL --retry 5 --retry-all-errors --retry-delay 3 -o "$archive" https://github.com/WebAssembly/binaryen/releases/download/version_123/binaryen-version_123-x86_64-linux.tar.gz
+          echo "$BINARYEN_SHA256  $archive" | sha256sum -c -
+          tar -xzf "$archive" -C "$RUNNER_TEMP"
+          echo "WASM_OPT_REAL=$RUNNER_TEMP/binaryen-version_123/bin/wasm-opt" >> "$GITHUB_ENV"
+          echo "WASM_OPT_GUARDAR=$RUNNER_TEMP/antes-de-encolher" >> "$GITHUB_ENV"
+          export WASM_OPT_REAL="$RUNNER_TEMP/binaryen-version_123/bin/wasm-opt"
+          pasta="$HOME/.cache/trunk/wasm-opt-version_123/bin"
+          mkdir -p "$pasta"
+          install -m 755 packaging/android/wasm-opt.sh "$pasta/wasm-opt"
+          install -m 755 packaging/android/wasm-opt.sh "$HOME/.local/bin/wasm-opt"
+          "$pasta/wasm-opt" --version
+          # Um modulo vazio, para saber agora, e nao daqui a tres horas, se encolhe.
+          printf '\0asm\1\0\0\0' > "$RUNNER_TEMP/vazio.wasm"
+          "$pasta/wasm-opt" --output="$RUNNER_TEMP/vazio-menor.wasm" -Oz "$RUNNER_TEMP/vazio.wasm"
+          test -s "$RUNNER_TEMP/vazio-menor.wasm"
       - name: Compilar a versao de navegador
         working-directory: apps/solidcraft-web
         env:
@@ -423,6 +444,14 @@ jobs:
         run: >-
           nice -n 19 ionice -c 3 trunk build --release --public-url ./ --no-default-features
           --features raytrace-cpu,bundled-render-library,profile,mesh-convert,cadir,solidcore
+      - name: Guardar o que faltou encolher
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: YBY-CAD-antes-de-encolher
+          path: ${{ runner.temp }}/antes-de-encolher
+          if-no-files-found: ignore
+          retention-days: 3
       - name: Mostrar os tamanhos
         run: du -sh dist/web && find dist/web -name '*.wasm' -exec ls -l {} + && find dist/web -name '*_bg.wasm' -exec sh -c 'gzip -c "$1" | wc -c' _ {} \;
       - name: Entregar a versao de navegador
