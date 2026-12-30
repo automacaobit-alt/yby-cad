@@ -344,6 +344,7 @@ scale	false
 screw	false
 section	false
 select	false
+select_area	false
 select_bodies	false
 select_components	false
 select_faces_edges	false

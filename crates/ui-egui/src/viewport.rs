@@ -15462,6 +15462,15 @@ fn box_select(app: &mut SolveApp, proj: &Proj, bx: BoxSel, add: bool, allow_togg
         }
     }
     let out = grouped;
+    if out.is_empty() && app.dialog.is_some() {
+        // A box round a sketch, for a pattern that waits for bodies, says why it took nothing.
+        let boxed = visible_sketches(app)
+            .into_iter()
+            .find(|sid| st.sketch(*sid).is_some_and(|ss| (0..ss.sketch.curves.len()).any(|i| box_takes_curve(app, ss, i, proj, &bx, false))));
+        if boxed.is_some_and(|sketch| crate::dialogs::refuse_sketch_aloud(app, sketch)) {
+            return;
+        }
+    }
     if let Some(mut d) = app.dialog.take() {
         d.take_box(&app.session, out, add);
         app.dialog = Some(d);

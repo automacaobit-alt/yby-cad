@@ -24,7 +24,8 @@ permissions:
   contents: read
 
 concurrency:
-  group: yby-${{ inputs.tarefa }}
+  # Cada ramo tem a sua fila: um pedido novo cancela o que espera na mesma fila.
+  group: yby-${{ inputs.tarefa }}-${{ github.ref_name }}
 
 env:
   CARGO_TERM_COLOR: never
@@ -120,7 +121,7 @@ jobs:
         if: inputs.testes != 'toda a interface'
         run: >-
           cargo nextest run $PACOTES --cargo-profile ci --locked --build-jobs 1 --profile ci --no-fail-fast
-          -E 'default() & test(/cut_list|render_workspace::library|photo|pattern|appearance|grain|toolbar::|ribbon::|menu::|preferences_figures|settings_profiles|command_help|creative|yby|auto_tool|transform_face|blend_arrow|smart_extrude|drag_extrude|drag_fillet|step_guide|home::|timeline::|i18n|dialogs_move|dialogs_parts|parts_gallery|prefs::|actions::|agent_chat|press_pull|select_other|tool_card|dialogs_sketch|protocol|control_params/)'
+          -E 'default() & test(/cut_list|render_workspace::library|photo|pattern|appearance|grain|toolbar::|ribbon::|menu::|preferences_figures|settings_profiles|command_help|creative|yby|auto_tool|transform_face|blend_arrow|smart_extrude|drag_extrude|drag_fillet|step_guide|home::|timeline::|i18n|dialogs_move|dialogs_parts|parts_gallery|prefs::|actions::|agent_chat|press_pull|select_other|tool_card|dialogs_sketch|navigation_bar|protocol|control_params/)'
 
   # Leitura e escrita de arquivos: os pacotes que gravam STEP, STL, OBJ, 3MF, GLB, IGES e os projetos.
   # So o calculo da simulacao: compila pouco e responde em minutos.

@@ -5397,6 +5397,16 @@ fn objects_label(accept: Accept) -> &'static str {
 const SKETCH_NOT_OBJECT: &str =
     "Pick bodies or features: a sketch is neither. Repeat its curves with the sketch's own Pattern or Mirror, or extrude it first.";
 
+/// [`Dialog::refuse_sketch`] for a hold or a selection box, which can end far from the window: the
+/// status says it too. False when the open window does not refuse the sketch.
+pub(crate) fn refuse_sketch_aloud(app: &mut SolveApp, sketch: u64) -> bool {
+    let refused = app.dialog.as_mut().is_some_and(|d| d.refuse_sketch(&app.session, sketch));
+    if refused {
+        app.set_status(SKETCH_NOT_OBJECT, false);
+    }
+    refused
+}
+
 fn is_pattern(k: &Kind) -> bool {
     matches!(k, Kind::PatternRect { .. } | Kind::PatternCirc { .. } | Kind::PathPattern { .. } | Kind::Mirror)
 }

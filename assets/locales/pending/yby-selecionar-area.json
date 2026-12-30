@@ -1,0 +1,44 @@
+{
+  "ar": {
+    "navbar.description.select_area": "يجعل السحب التالي يرسم مربع تحديد بدل تدوير العرض.",
+    "navbar.select_area": "تحديد منطقة",
+    "ui.select_area.hint": "اسحب لتحديد منطقة: إلى اليمين يأخذ ما بداخلها، وإلى اليسار يأخذ أيضًا ما تلمسه.",
+    "ui.select_area.no_picks": "هذه النافذة لا تأخذ تحديدًا الآن."
+  },
+  "en": {
+    "navbar.description.select_area": "Makes the next drag draw a selection box instead of turning the view.",
+    "navbar.select_area": "Select Area",
+    "ui.select_area.hint": "Drag to select an area: to the right takes what is inside it, to the left also what it touches.",
+    "ui.select_area.no_picks": "This window takes no selection now."
+  },
+  "he": {
+    "navbar.description.select_area": "הגרירה הבאה מציירת תיבת בחירה במקום לסובב את התצוגה.",
+    "navbar.select_area": "בחירת אזור",
+    "ui.select_area.hint": "גררו כדי לבחור אזור: ימינה בוחר את מה שבתוכו, שמאלה גם את מה שהוא נוגע בו.",
+    "ui.select_area.no_picks": "החלון הזה אינו מקבל בחירה כעת."
+  },
+  "ja": {
+    "navbar.description.select_area": "次のドラッグでビューを回さず、選択範囲を描きます。",
+    "navbar.select_area": "範囲を選択",
+    "ui.select_area.hint": "ドラッグして範囲を選択します。右へは内側のものだけ、左へは触れたものも選択します。",
+    "ui.select_area.no_picks": "このウィンドウは今、選択を受け付けません。"
+  },
+  "pt-BR": {
+    "navbar.description.select_area": "Faz o próximo arraste desenhar um retângulo de seleção em vez de girar a vista.",
+    "navbar.select_area": "Selecionar área",
+    "ui.select_area.hint": "Arraste para selecionar uma área: para a direita pega o que ficar dentro; para a esquerda, também o que ela tocar.",
+    "ui.select_area.no_picks": "Esta janela não aceita seleção agora."
+  },
+  "vi": {
+    "navbar.description.select_area": "Lần kéo tiếp theo vẽ khung chọn thay vì xoay khung nhìn.",
+    "navbar.select_area": "Chọn vùng",
+    "ui.select_area.hint": "Kéo để chọn một vùng: sang phải lấy những gì nằm bên trong, sang trái lấy cả những gì chạm vào.",
+    "ui.select_area.no_picks": "Cửa sổ này hiện không nhận lựa chọn."
+  },
+  "zh": {
+    "navbar.description.select_area": "下一次拖动将绘制选择框，而不是旋转视图。",
+    "navbar.select_area": "选择区域",
+    "ui.select_area.hint": "拖动以选择区域：向右选取框内的对象，向左还会选取接触到的对象。",
+    "ui.select_area.no_picks": "此窗口当前不接受选择。"
+  }
+}

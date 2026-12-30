@@ -2,7 +2,8 @@
 use crate::SolveApp;
 pub(crate) use crate::modules::view_navigation::canvas_caps;
 use crate::modules::view_navigation::{
-    ISOLATE, LINE_WIDTH, SELECTION_MODE, SHEET_ZOOM, isolating, live_preferences, own_pick, projection_locked, shows, slot_icon,
+    ISOLATE, LINE_WIDTH, SELECT_AREA, SELECTION_MODE, SHEET_ZOOM, boxes_select, isolating, live_preferences, own_pick, projection_locked, shows,
+    slot_icon,
 };
 use crate::nav_bar::{self, Bar, BarLabels, ContextItem, NavAction, SlotView};
 use crate::navigation::NavCaps;
@@ -27,7 +28,13 @@ pub(crate) fn measured(app: &SolveApp, ctx: &egui::Context, content: Rect) -> Ba
     };
     let (caps, own_pick) = (canvas_caps(app), own_pick(app));
     let has_sheet = crate::drawing_workspace::active(app) && crate::drawing_sheet_page::active_sheet(app).is_some();
-    let shown = |slot: &Slot| shows(slot, caps, own_pick) && (slot.id != SHEET_ZOOM || has_sheet) && (slot.id != LINE_WIDTH || has_sheet);
+    let boxes = boxes_select(app);
+    let shown = |slot: &Slot| {
+        shows(slot, caps, own_pick)
+            && (slot.id != SHEET_ZOOM || has_sheet)
+            && (slot.id != LINE_WIDTH || has_sheet)
+            && (slot.id != SELECT_AREA || boxes)
+    };
     let mut bar = measure(content, &prefs, shown, label_width);
     let Some(_) = app.universal_panel_frame() else {
         return bar;
