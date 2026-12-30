@@ -2246,7 +2246,7 @@ fn select_area_takes_profiles_and_never_pulls_them() {
     h.settle();
     super::toggle_area(&mut h.app);
     let proj = crate::viewport::projection(&h.app, h.app.viewport.rect.unwrap());
-    let at = |x: f64, y: f64| proj.to_screen(Vec3::new(x, y, 0.0)).unwrap();
+    let at = |x: f64, y: f64| proj.to_screen(cad_values::Vec3::new(x, y, 0.0)).unwrap();
     // From inside the circle to the left, across its edge: a crossing box.
     let from = at(0.0, 0.0);
     let left = [at(-20.0, -20.0), at(-20.0, 20.0), at(20.0, -20.0), at(20.0, 20.0)].iter().map(|p| p.x).fold(f32::MAX, f32::min);
@@ -2272,7 +2272,7 @@ fn a_pattern_explains_a_sketch_that_is_held_or_boxed() {
     h.settle();
     let status = |h: &Harness| h.app.status.as_ref().map(|s| s.0.clone()).unwrap_or_default();
     let proj = crate::viewport::projection(&h.app, h.app.viewport.rect.unwrap());
-    let at = |x: f64, y: f64| proj.to_screen(Vec3::new(x, y, 0.0)).unwrap();
+    let at = |x: f64, y: f64| proj.to_screen(cad_values::Vec3::new(x, y, 0.0)).unwrap();
     h.app.status = None;
     super::open(&mut h.app, at(20.0, 0.0), Default::default());
     assert!(status(&h).starts_with("Escolha corpos ou recursos"), "{:?}", status(&h));
