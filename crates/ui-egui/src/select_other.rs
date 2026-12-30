@@ -966,7 +966,9 @@ fn open_with(app: &mut SolveApp, proj: &Proj, at: Pos2, held: Held) -> bool {
     let (rows, total) = rows_capped(app, proj, at, app.preferences.select_other_hidden);
     close(app);
     if rows.is_empty() {
-        app.set_status("Nothing to select here", false);
+        // On a phone the hold is also how an area is selected, which nothing else on screen says.
+        let text = if app.touch_device { tr!(app, "ui.hold_then_drag_area") } else { tr!(app, "ui.nothing_to_select_here") }.to_owned();
+        app.set_localized_status(text, false);
         return false;
     }
     app.viewport.select_other.popup = Some(Popup {
@@ -1287,6 +1289,46 @@ pub fn track_hold(
         (s.held, s.armed, s.area, s.held_spline_point) = (false, None, false, false);
     }
     (consumed || opened || app.viewport.select_other.held, area)
+}
+
+/// Radius of the ring round a held finger, in screen points: it shows past the fingertip.
+const ARMED_RING: f32 = 36.0;
+
+/// On a phone or a tablet, a ring round the finger once it has been held long enough, with what
+/// moving it now does: draw a selection box.
+pub(crate) fn show_armed(app: &SolveApp, painter: &egui::Painter) {
+    let state = &app.viewport.select_other;
+    let Some((at, ..)) = state.armed.filter(|_| app.touch_device && !state.area) else { return };
+    let t = Tokens::get();
+    painter.circle(at, ARMED_RING, t.accent_soft, Stroke::new(2.0, t.accent));
+    let text = painter.layout_no_wrap(tr!(app, "ui.drag_to_select_area").to_owned(), FontId::proportional(t.font_panel), t.text);
+    // Above the finger, which covers what is under it, and inside the view.
+    let view = painter.clip_rect().shrink(8.0);
+    let size = text.size() + vec2(16.0, 10.0);
+    let mut label = Rect::from_center_size(at - vec2(0.0, ARMED_RING + 12.0 + size.y / 2.0), size);
+    if label.top() < view.top() {
+        label = label.translate(vec2(0.0, 2.0 * (at.y - label.center().y)));
+    }
+    let shift = (view.left() - label.left()).max(0.0) - (label.right() - view.right()).max(0.0);
+    let label = label.translate(vec2(shift, 0.0));
+    painter.rect_filled(label, t.radius_sm, t.overlay);
+    painter.galley(label.min + vec2(8.0, 5.0), text, t.text);
+}
+
+/// Whether a finger's tap on `sel` adds to what is selected, as Shift does with a mouse: on a
+/// phone or a tablet, which has no Shift, for more of the same kind. A tap on one of several
+/// takes it out again.
+pub(crate) fn tap_adds(app: &SolveApp, sel: &Sel) -> bool {
+    use crate::selection::same_item;
+    if !app.touch_device
+        || app.dialog.is_some()
+        || !matches!(sel, Sel::Profile { .. } | Sel::Face { .. } | Sel::Edge { .. } | Sel::SketchCurve { .. })
+    {
+        return false;
+    }
+    let now = app.session.selection.as_slice();
+    let kind = std::mem::discriminant(sel);
+    !now.is_empty() && now.iter().all(|s| std::mem::discriminant(s) == kind) && (now.len() > 1 || !now.iter().any(|s| same_item(s, sel)))
 }
 
 /// An armed hold owns one pointer's motion; a second finger can still start navigation.

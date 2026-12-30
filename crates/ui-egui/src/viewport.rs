@@ -13710,7 +13710,10 @@ fn show_view(app: &mut SolveApp, ui: &mut egui::Ui) {
                                 picked => picked,
                             };
                             // A pen tap on geometry toggles it. A tap on empty space clears.
-                            let (add, allow_toggle) = if pen_select { (picked.is_some(), true) } else { (add, allow_toggle) };
+                            // So does a finger's on more of what is selected, but for the second
+                            // tap of a double tap, which has its own actions.
+                            let tap_adds = !resp.double_clicked() && picked.as_ref().is_some_and(|(_, sel)| crate::select_other::tap_adds(app, sel));
+                            let (add, allow_toggle) = if pen_select || tap_adds { (picked.is_some(), true) } else { (add, allow_toggle) };
                             // Not the first click of a double-click on a shown dimension's value.
                             if picked.is_none() && !add && !crate::dim_view::model_text_at(p) && !crate::feature_dims::at(p) {
                                 app.viewport.edit_dimensions = None;
@@ -14553,6 +14556,7 @@ fn show_view(app: &mut SolveApp, ui: &mut egui::Ui) {
     if let Some(bx) = &app.viewport.boxsel {
         paint_box_selection(&painter, bx, crate::sketch_view::active_sketch(app).is_some());
     }
+    crate::select_other::show_armed(app, &painter);
     if let Some(tl) = app.tool.as_ref() {
         crate::tools::preview(app, tl, &painter, &proj);
     }

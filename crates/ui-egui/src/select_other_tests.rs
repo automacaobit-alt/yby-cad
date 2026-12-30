@@ -1915,6 +1915,74 @@ fn a_finger_held_then_moved_box_selects_instead_of_turning_the_view() {
     assert_eq!(sorted(curves(&h)), ["l1", "l2"]);
 }
 
+/// On a phone in Creative Mode, a finger held still says it can select an area; dragged on over
+/// overlapping profiles it takes them all and pulls none.
+#[test]
+fn a_held_finger_selects_an_area_of_profiles_on_a_phone() {
+    let (mut h, at, r) = two_circles_on_a_phone();
+    hold_still(&mut h, r.left_top(), false);
+    assert!(h.app.viewport.select_other.armed.is_some(), "the ring shows");
+    lift_hold(&mut h, r.left_top(), false);
+    assert_eq!(h.app.status.as_ref().map(|s| s.0.as_str()), Some("Touch and hold, then drag to select an area"));
+    let cam = h.app.cam;
+    assert!(hold_then_drag(&mut h, r.right_bottom(), r.left_top(), false), "a selection box showed");
+    assert_eq!(h.app.cam, cam, "the view did not turn");
+    assert_eq!(h.app.session.selection.len(), 3, "{:?}", h.app.session.selection);
+    // From a profile too, though a plain drag there pulls it.
+    h.app.session.selection.clear();
+    assert!(hold_then_drag(&mut h, at[0], r.left_top(), false), "a selection box showed");
+    assert!(h.app.dialog.is_none() && !h.app.session.selection.is_empty());
+}
+
+/// On a phone, which has no Shift, taps gather profiles; a tap on one of them takes it out and a
+/// tap on nothing clears them. With a mouse a click still replaces the selection.
+#[test]
+fn taps_gather_profiles_on_a_phone() {
+    let (mut h, at, around) = two_circles_on_a_phone();
+    let tap = |h: &mut Harness, p: egui::Pos2| {
+        let button = |pressed| egui::Event::PointerButton { pos: p, button: egui::PointerButton::Primary, pressed, modifiers: Default::default() };
+        let touch = |phase| egui::Event::Touch { device_id: egui::TouchDeviceId(1), id: egui::TouchId(1), phase, pos: p, force: None };
+        h.frame_with(vec![egui::Event::PointerMoved(p), button(true), touch(egui::TouchPhase::Start)]);
+        h.frame_with(vec![button(false), egui::Event::PointerGone, touch(egui::TouchPhase::End)]);
+        // Past the time of a double tap.
+        h.frames(45);
+        h.app.session.selection.len()
+    };
+    assert_eq!(tap(&mut h, at[0]), 1);
+    assert_eq!(tap(&mut h, at[1]), 2);
+    assert_eq!(tap(&mut h, at[0]), 1, "tapped again, it goes");
+    assert_eq!(tap(&mut h, at[0]), 2);
+    assert_eq!(tap(&mut h, around.left_top()), 0);
+    h.app.touch_device = false;
+    assert_eq!(tap(&mut h, at[0]), 1);
+    assert_eq!(tap(&mut h, at[1]), 1);
+}
+
+/// Two overlapping circles seen from above, as on a phone, a point in each one's own part
+/// and a rectangle round both.
+fn two_circles_on_a_phone() -> (Harness, [egui::Pos2; 2], egui::Rect) {
+    let mut h = Harness::new();
+    h.app.touch_device = true;
+    h.app.preferences.touchscreen_navigation = true;
+    h.app.preferences.creative_mode = true;
+    h.app.run("sketch.create", json!({"plane": "XY"})).unwrap();
+    h.app.run("sketch.circle.center", json!({"center": [0, 0], "radius": 10})).unwrap();
+    h.app.run("sketch.circle.center", json!({"center": [12, 0], "radius": 5})).unwrap();
+    h.app.run("sketch.finish", json!({})).unwrap();
+    h.call("ui.view", json!({"view": "top"}));
+    h.call("ui.view", json!({"view": "fit"}));
+    h.settle();
+    // Empty room round the circles.
+    h.app.cam.zoom_at(2.0, None);
+    h.frames(3);
+    let proj = crate::viewport::projection(&h.app, h.app.viewport.rect.unwrap());
+    let on_screen = |x: f64, y: f64| proj.to_screen(cad_values::Vec3::new(x, y, 0.0)).unwrap();
+    let at = [on_screen(-4.0, 0.0), on_screen(14.0, 0.0)];
+    let around = egui::Rect::from_two_pos(on_screen(-13.0, 13.0), on_screen(20.0, -13.0));
+    h.app.session.selection.clear();
+    (h, at, around)
+}
+
 /// The pen does the same inside a sketch tool: held still and then moved, it box-selects and the
 /// Line tool places nothing.
 #[test]
