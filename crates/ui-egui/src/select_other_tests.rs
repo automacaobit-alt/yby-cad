@@ -2367,6 +2367,7 @@ fn select_area_takes_profiles_and_never_pulls_them() {
 /// there is nothing there, in the person's language.
 #[test]
 fn a_pattern_explains_a_sketch_that_is_held_or_boxed() {
+    crate::i18n::install();
     let _portuguese = solidcraft_ui_text::scope("pt-BR");
     let mut h = Harness::new();
     h.app.preferences.language = "pt-BR".into();
