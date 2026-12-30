@@ -552,8 +552,13 @@ impl ChatBackend for WebClient {
     fn cancel(&mut self) {
         match std::mem::replace(&mut self.step, Step::Idle) {
             Step::Idle => return,
-            // The answer, if one still comes, has nobody waiting for it.
-            Step::Asking(_) | Step::Waiting(_) => {}
+            // The answer, if one still comes, has nobody waiting for it. A message stopped before
+            // any answer is not sent again with the next one.
+            Step::Asking(_) | Step::Waiting(_) => {
+                if self.history.len() == self.start + 1 {
+                    self.history.truncate(self.start);
+                }
+            }
             // Every call kept in the history needs its result.
             Step::Running(mut round) => {
                 let stopped = ToolOutput::plain(CANCELLED.into(), true);

@@ -569,7 +569,7 @@ mod tests {
         let m = h.app.session.execute("inspect.measure", &serde_json::json!({})).unwrap();
         let sum = |key: &str| m["bodies"].as_array().unwrap().iter().map(|b| b[key].as_f64().unwrap()).sum::<f64>();
         let high = m["bodies"].as_array().unwrap().iter().filter_map(|b| b["bbox"]["max"][2].as_f64()).fold(0.0, f64::max);
-        (bodies, sum("volume"), high)
+        (bodies, sum("volume_mm3"), high)
     }
 
     /// A drag on one of several selected profiles pulls them all, as the Extrude button does; on
