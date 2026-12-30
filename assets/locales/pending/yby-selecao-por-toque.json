@@ -2,36 +2,55 @@
   "ar": {
     "ui.drag_to_select_area": "اسحب لتحديد منطقة",
     "ui.hold_then_drag_area": "اضغط مطولًا ثم اسحب لتحديد منطقة",
-    "ui.nothing_to_select_here": "لا يوجد ما يمكن تحديده هنا"
+    "ui.nothing_to_select_here": "لا يوجد ما يمكن تحديده هنا",
+    "ui.sketch_origin_pick": "نقطة الأصل"
   },
   "en": {
     "ui.drag_to_select_area": "Drag to select an area",
     "ui.hold_then_drag_area": "Touch and hold, then drag to select an area",
-    "ui.nothing_to_select_here": "Nothing to select here"
+    "ui.nothing_to_select_here": "Nothing to select here",
+    "ui.sketch_origin_pick": "origin"
   },
   "he": {
     "ui.drag_to_select_area": "גררו כדי לבחור אזור",
     "ui.hold_then_drag_area": "לחצו לחיצה ארוכה ואז גררו כדי לבחור אזור",
-    "ui.nothing_to_select_here": "אין כאן מה לבחור"
+    "ui.nothing_to_select_here": "אין כאן מה לבחור",
+    "ui.sketch_origin_pick": "ראשית הצירים"
   },
   "ja": {
     "ui.drag_to_select_area": "ドラッグして範囲を選択",
     "ui.hold_then_drag_area": "長押ししてからドラッグすると範囲を選択できます",
-    "ui.nothing_to_select_here": "ここには選択できるものがありません"
+    "ui.nothing_to_select_here": "ここには選択できるものがありません",
+    "ui.sketch_origin_pick": "原点"
   },
   "pt-BR": {
+    "click an axis or sketch line": "escolha um eixo ou uma linha do esboço",
+    "click an axis, a sketch line, a straight or circular edge, or a cylinder face": "escolha um eixo, uma linha do esboço, uma aresta reta ou circular, ou uma face de cilindro",
+    "click bodies": "escolha corpos",
+    "click bodies, or click features in History or the Browser to follow their bodies": "escolha corpos, ou escolha operações no Histórico ou no Navegador para seguir os corpos delas",
+    "click components": "escolha componentes",
+    "click edges or faces": "escolha arestas ou faces",
+    "click faces": "escolha faces",
+    "click faces to remove, or a body in the Browser for a closed hollow": "escolha as faces a remover, ou um corpo no Navegador para um oco fechado",
+    "click profiles in the view": "escolha áreas do esboço na tela",
+    "click sketch lines": "escolha linhas do esboço",
+    "click sketch points": "escolha pontos do esboço",
+    "click steps in the History or the Browser": "escolha etapas no Histórico ou no Navegador",
     "ui.drag_to_select_area": "Arraste para selecionar uma área",
     "ui.hold_then_drag_area": "Segure o dedo parado e depois arraste para selecionar uma área",
-    "ui.nothing_to_select_here": "Nada para selecionar aqui"
+    "ui.nothing_to_select_here": "Nada para selecionar aqui",
+    "ui.sketch_origin_pick": "origem"
   },
   "vi": {
     "ui.drag_to_select_area": "Kéo để chọn một vùng",
     "ui.hold_then_drag_area": "Chạm và giữ, rồi kéo để chọn một vùng",
-    "ui.nothing_to_select_here": "Không có gì để chọn ở đây"
+    "ui.nothing_to_select_here": "Không có gì để chọn ở đây",
+    "ui.sketch_origin_pick": "gốc tọa độ"
   },
   "zh": {
     "ui.drag_to_select_area": "拖动以选择区域",
     "ui.hold_then_drag_area": "长按后拖动以选择区域",
-    "ui.nothing_to_select_here": "此处没有可选择的内容"
+    "ui.nothing_to_select_here": "此处没有可选择的内容",
+    "ui.sketch_origin_pick": "原点"
   }
 }

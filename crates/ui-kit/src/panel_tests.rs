@@ -1918,6 +1918,48 @@ fn a_tool_card_asks_for_the_width_its_row_of_footer_actions_needs() {
     }
 }
 
+/// Where the host has no room to widen the card, as on a phone held upright, the actions stack
+/// under each other inside the card, and its last one is still on the page.
+#[test]
+fn a_tool_card_with_no_room_to_widen_stacks_its_footer_actions() {
+    let ctx = crate::test_support::context();
+    let vp = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(390.0, 700.0));
+    let width = Tokens::get().form_card_width;
+    let (ok, apply, cancel) = ("Finish this operation", "Apply and keep the tool open", "Cancel without applying");
+    for _ in 0..4 {
+        registry::clear_handles();
+        crate::test_support::raw_frame(&ctx, egui::RawInput { screen_rect: Some(vp), ..Default::default() }, |_| {
+            let side = crate::frame::Side::Right;
+            let anchor = egui::pos2(vp.right() - crate::SHELL_GAP, vp.top());
+            let frame = Panel::feature_frame(&ctx, crate::LayoutMode::Floating, side);
+            let panel = Panel::new("Fillet", egui::Id::unique("stacked_actions"), anchor, vp, side, frame)
+                .actions(ok, cancel)
+                .width(width)
+                .grow_label(egui::Id::unique("stacked_actions_grow"));
+            panel.window(&ctx).show(&ctx, |ui| {
+                let heading = FeatureOptions {
+                    icon: "fillet",
+                    title: "Fillet",
+                    drag_key: "stacked_actions",
+                    moved: egui::Vec2::ZERO,
+                    docked: anchor,
+                    apply_label: Some(apply),
+                };
+                panel.feature(ui, heading, true, true, |ui| {
+                    ui.allocate_space(egui::vec2(10.0, 2000.0));
+                    ComputeStatus { text: None, busy: false, applying: false }
+                });
+            });
+        });
+    }
+    let footer = registry::rect_of("dialog:footer").unwrap();
+    let targets = ["dialog:ok", "dialog:apply", "dialog:cancel"].map(|id| registry::rect_of(id).unwrap());
+    assert!(footer.width() <= width, "{footer:?}");
+    assert!(vp.contains_rect(footer), "{footer:?}");
+    assert!(targets.iter().all(|target| footer.contains_rect(*target)), "{targets:?} in {footer:?}");
+    assert!(targets.windows(2).all(|pair| pair[0].bottom() <= pair[1].top()), "{targets:?}");
+}
+
 #[test]
 fn adjoining_compact_frames_share_one_stroke_and_only_exposed_corners_round() {
     use crate::DockEdges;

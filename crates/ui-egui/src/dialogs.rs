@@ -5283,7 +5283,10 @@ fn title_of(d: &Dialog) -> &'static str {
 
 pub(crate) fn hint(inp: &SelInput) -> &'static str {
     let a = inp.accept;
-    if a & PROFILES != 0 {
+    if a & CURVES != 0 && a & selection::SKETCH_POINTS != 0 && a & PROFILES != 0 {
+        // What a sketch's own Move, Pattern and Mirror repeat (`sketch_modify_ui`).
+        "click sketch curves"
+    } else if a & PROFILES != 0 {
         "click profiles in the view"
     } else if a == AXIS_PICKS {
         "click an axis, a sketch line, a straight or circular edge, or a cylinder face"
@@ -5844,6 +5847,7 @@ pub(crate) fn selection_label(s: &Session, names: crate::prefs::OriginPlaneNames
     match item {
         Sel::SketchCurve { id, .. } => id.clone(),
         Sel::SketchPoint { id } => match crate::sketch_modify_ui::point_id(s, item) {
+            Some("origin") => tr!("ui.sketch_origin_pick").to_owned(),
             Some(point) => point.to_string(),
             // A point of a sketch that isn't being edited, such as a Hole's points (#17445): its
             // sketch's name and the point, not the internal `sketch:point` id.

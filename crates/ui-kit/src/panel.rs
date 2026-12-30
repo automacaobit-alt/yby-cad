@@ -1097,6 +1097,8 @@ impl<'a> Panel<'a> {
                 - super::Container::new(ui.ctx(), super::Surface::Feature).gap()
                 - self.frame.inner_margin.bottomf()
                 - self.frame.stroke.width;
+            // The height of the footer when the card cannot give its actions one row.
+            let mut stacked_height = None;
             if let Some(key) = self.grow_key {
                 // Translated Cancel, Apply and Done wider than the card (#29323): the card width
                 // their one row needs is published beside the label growth, and the host widens
@@ -1113,10 +1115,15 @@ impl<'a> Panel<'a> {
                 // as it is asks for no second pass.
                 if (needed.max(self.width) - previous.max(self.width)).abs() > 0.5 {
                     ui.ctx().request_discard("dialog actions width");
+                } else if needed > self.width {
+                    // The host has seen what the row needs and has no more room, as on a phone held
+                    // upright beside the tool column: the actions stack instead of running past the
+                    // card's edge.
+                    stacked_height = super::actions::stacked_footer_height(ui, self.ok, self.cancel, heading.apply_label, true);
                 }
                 ui.ctx().data_mut(|d| d.insert_temp(key, needed));
             }
-            let footer_height = if top.is_some() { 0.0 } else { t.form_footer_height };
+            let footer_height = if top.is_some() { 0.0 } else { stacked_height.unwrap_or(t.form_footer_height) };
             let diagram_height = diagram.as_ref().map_or(0.0, |(height, _)| *height);
             let gaps = if pinned { 2.0 } else { 1.0 };
             let fields_height = (bottom - ui.cursor().top() - footer_height - diagram_height - gaps * ui.spacing().item_spacing.y).max(0.0);
@@ -1215,7 +1222,7 @@ impl<'a> Panel<'a> {
             let corners = self.positioned_frame(ui.ctx()).corner_radius;
             // The spinner sits in the footer's own row, at its side inset and on the buttons' centre
             // line, in the slot the status text leaves for it.
-            let action = super::actions::footer_with_left(
+            let action = super::actions::draw_footer(
                 ui,
                 self.ok,
                 self.cancel,
@@ -1228,6 +1235,7 @@ impl<'a> Panel<'a> {
                     nothing_to_apply: pinned && (!valid || state.applying),
                     ..Default::default()
                 },
+                stacked_height,
                 |ui| {
                     if let Some(left) = left {
                         left(ui);
