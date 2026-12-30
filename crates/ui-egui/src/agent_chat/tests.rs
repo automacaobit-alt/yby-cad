@@ -12790,7 +12790,7 @@ fn claude_in_a_browser_sees_the_design() {
 fn the_browser_panel_draws() {
     let fake = FakeClaude::answering([reply_with("**Hello.**")]);
     let (mut app, ctx) = web_chat(&fake);
-    let mut draw = |app: &mut SolveApp, has_key: bool| {
+    let draw = |app: &mut SolveApp, has_key: bool| {
         let mut view = panel::PanelView::of(app, &ctx);
         view.has_key = has_key;
         let input = egui::RawInput { screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(300.0, 600.0))), ..Default::default() };

@@ -293,6 +293,32 @@ pub fn press(app: &mut SolveApp, proj: &Proj, at: Pos2) {
     });
 }
 
+/// Which way a profile or a planar face looks.
+fn normal_of(app: &SolveApp, sel: &Sel) -> Option<Vec3> {
+    match sel {
+        Sel::Profile { sketch, .. } => crate::canvas::profile_plane(app, *sketch).map(|p| p.normal()),
+        Sel::Face { body, index, .. } => planar_face(&app.session, body, *index).map(|(_, n)| n),
+        _ => None,
+    }
+}
+
+/// Whether pulling `sel` pulls everything selected: `sel` is one of several profiles or planar
+/// faces that all look the same way, or a profile of the one sketch selected in the Browser.
+/// Pulling anything else pulls it alone.
+fn pulls_the_selection(app: &SolveApp, sel: &Sel) -> bool {
+    let picked = app.session.selection.as_slice();
+    if let ([Sel::Feature { id }], Sel::Profile { sketch, .. }) = (picked, sel) {
+        return id == sketch;
+    }
+    let same = |other: &Sel| match (other, sel) {
+        // A face is the same one wherever it was clicked.
+        (Sel::Face { body: a, index: i, .. }, Sel::Face { body: b, index: j, .. }) => a == b && i == j,
+        _ => other == sel,
+    };
+    let Some(normal) = normal_of(app, sel) else { return false };
+    picked.len() > 1 && picked.iter().any(same) && picked.iter().all(|s| normal_of(app, s).is_some_and(|n| n.dot(normal) > 1.0 - 1e-9))
+}
+
 /// Whether the move from the press to `p` is a pull: upward, or along the normal on screen.
 fn pulls(proj: &Proj, g: &Gesture, p: Pos2) -> bool {
     let delta = p - g.press;
@@ -341,11 +367,14 @@ pub fn to(app: &mut SolveApp, proj: &Proj, p: Pos2) {
         if app.dialog.is_some() || !pulls(proj, &g, p) {
             return;
         }
-        let repull = Repull::of(app, &g.sel);
+        let together = pulls_the_selection(app, &g.sel);
+        let repull = if together { None } else { Repull::of(app, &g.sel) };
         match repull {
             Some(r) => app.edit_feature_at(r.feature, None),
             None => {
-                crate::viewport::select(app, Some(g.sel.clone()), false, false);
+                if !together {
+                    crate::viewport::select(app, Some(g.sel.clone()), false, false);
+                }
                 app.start("solid.press_pull");
             }
         }
@@ -522,6 +551,87 @@ mod tests {
             assert_eq!(h.app.dialog.as_ref().map(|d| d.confirm), Some(applies), "owned {owned}");
             assert!(!started(&h.app));
         }
+    }
+
+    /// Pull what is at `at` up, in Creative Mode, with `select` selected before.
+    fn pulled(h: &mut crate::scenario::Harness, select: Vec<Sel>, at: [f64; 3]) {
+        h.app.session.selection = select;
+        h.frames(3);
+        let to = [at[0], at[1], at[2] + 12.0];
+        h.step(&serde_json::json!({"drag": [{"world": at}, {"world": to}]})).unwrap();
+        h.frames(6);
+        h.settle();
+        assert!(h.app.dialog.is_none(), "the release applied it");
+    }
+
+    fn size(h: &mut crate::scenario::Harness) -> (usize, f64, f64) {
+        let bodies = h.app.session.model.state().bodies.len();
+        let m = h.app.session.execute("inspect.measure", &serde_json::json!({})).unwrap();
+        let sum = |key: &str| m["bodies"].as_array().unwrap().iter().map(|b| b[key].as_f64().unwrap()).sum::<f64>();
+        let high = m["bodies"].as_array().unwrap().iter().filter_map(|b| b["bbox"]["max"][2].as_f64()).fold(0.0, f64::max);
+        (bodies, sum("volume"), high)
+    }
+
+    /// A drag on one of several selected profiles pulls them all, as the Extrude button does; on
+    /// one that is not selected it pulls that one alone.
+    #[test]
+    fn a_pull_takes_every_selected_profile() {
+        use serde_json::json;
+        let sketch = || {
+            let mut h = crate::scenario::Harness::new();
+            h.app.preferences.creative_mode = true;
+            h.app.run("sketch.create", json!({"plane": "XY"})).unwrap();
+            for x in [0, 30, 60] {
+                h.app.run("sketch.rectangle.two_point", json!({"p0": [x, 0], "p1": [x + 20, 20]})).unwrap();
+            }
+            h.app.run("sketch.finish", json!({})).unwrap();
+            h.step(&json!({"call": "ui.view", "params": {"view": "iso"}})).unwrap();
+            h.settle();
+            h
+        };
+        let mut h = sketch();
+        let id = h.app.session.doc.features.last().unwrap().id;
+        let profile = |index: usize| Sel::Profile { sketch: id, index };
+        let at = |h: &crate::scenario::Harness, index: usize| {
+            let c = h.app.session.model.state().sketch(id).unwrap().profiles[index].centroid;
+            [c.x, c.y, 0.0]
+        };
+        let first = at(&h, 0);
+        pulled(&mut h, vec![profile(0), profile(1), profile(2)], first);
+        let (bodies, volume, high) = size(&mut h);
+        assert_eq!(bodies, 3);
+        assert!(high > 1.0 && (volume - 3.0 * 400.0 * high).abs() < 1e-3, "{volume} {high}");
+
+        let mut h = sketch();
+        let last = at(&h, 2);
+        pulled(&mut h, vec![profile(0), profile(1)], last);
+        assert_eq!(size(&mut h).0, 1);
+    }
+
+    /// Two selected faces that look the same way are pulled together.
+    #[test]
+    fn a_pull_takes_every_selected_face() {
+        use serde_json::json;
+        let mut h = crate::scenario::Harness::new();
+        h.app.preferences.creative_mode = true;
+        for x in [0, 40] {
+            h.app.run("solid.box", json!({"length": 20, "width": 20, "height": 10, "corner": [x, 0, 0], "operation": "new_body"})).unwrap();
+        }
+        h.step(&json!({"call": "ui.view", "params": {"view": "iso"}})).unwrap();
+        h.settle();
+        let tops: Vec<Sel> = [("Body1", 10.0), ("Body2", 50.0)]
+            .into_iter()
+            .map(|(name, x)| {
+                let st = h.app.session.model.state();
+                let index =
+                    st.body(name).unwrap().body.faces(0.01).unwrap().into_iter().find(|f| f.plane_normal.is_some_and(|n| n.z > 0.5)).unwrap().index;
+                Sel::Face { body: name.into(), index, point: Vec3::new(x, 10.0, 10.0) }
+            })
+            .collect();
+        pulled(&mut h, tops, [10.0, 10.0, 10.0]);
+        let (bodies, volume, high) = size(&mut h);
+        assert_eq!(bodies, 2);
+        assert!(high > 11.0 && (volume - 2.0 * 400.0 * high).abs() < 1e-3, "{volume} {high}");
     }
 
     /// A join grows as its end face is pulled out and a cut gets shallower, whichever way each goes
