@@ -118,6 +118,10 @@ static SCRATCH_DIR: std::sync::OnceLock<Option<PathBuf>> = std::sync::OnceLock::
 pub fn scratch_dir() -> Option<PathBuf> {
     SCRATCH_DIR
         .get_or_init(|| {
+            // A browser keeps its files in memory, under `vfs::temp_dir`.
+            if cfg!(target_arch = "wasm32") {
+                return None;
+            }
             let b = std::fs::DirBuilder::new();
             #[cfg(unix)]
             let mut b = b;

@@ -393,12 +393,14 @@ pub(crate) struct Help {
     pub item: Option<String>,
 }
 
-/// `ui.render {path?, width?, height?, grid?, axes?, labels?, supersample?, isolate?, hide?,
-/// opacity?}`: `grid` and `axes` as the window shows them when left out; `supersample` 1 or 2, the
+/// `ui.render {path?, inline?, width?, height?, grid?, axes?, labels?, supersample?, isolate?,
+/// hide?, opacity?}`: `inline` puts the PNG in the reply (`png_base64`); `grid` and `axes` as the window shows them when left out; `supersample` 1 or 2, the
 /// device's default when left out.
 #[derive(Deserialize)]
 pub(crate) struct Render {
     pub path: Option<String>,
+    #[serde(default)]
+    pub inline: bool,
     #[serde(default = "Render::default_width")]
     pub width: f64,
     #[serde(default = "Render::default_height")]

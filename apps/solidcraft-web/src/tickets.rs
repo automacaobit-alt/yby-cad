@@ -1,6 +1,7 @@
-//! Problem reports from the browser (docs/problem-reports.md): requests to the ticket server with
-//! `fetch` (no cookies; the token goes as a bearer header) and the sign-in kept in the browser's
-//! local storage, the web's place for it.
+//! Problem reports (docs/problem-reports.md) and the assistant from the browser: requests with
+//! `fetch` (no cookies; a token or key goes as a header) and the sign-in or key kept in the
+//! browser's local storage, the web's place for it. The Android app keeps it encrypted instead
+//! (packaging/android/android.js).
 
 use std::sync::mpsc::Sender;
 
@@ -47,7 +48,12 @@ async fn fetch(r: &HttpRequest) -> Reply {
     Ok((status, bytes))
 }
 
-/// The ticket server's sign-in in local storage, under `solidcraft.secret.<id>`.
+/// Ask for a key in the browser's own prompt (the Android app shows a password window for it).
+pub fn ask_secret(question: &str) -> Option<String> {
+    web_sys::window()?.prompt_with_message(question).ok().flatten()
+}
+
+/// The ticket server's sign-in and the assistant's key in local storage, under `solidcraft.secret.<id>`.
 pub struct BrowserSecrets;
 
 fn storage() -> Result<web_sys::Storage, String> {

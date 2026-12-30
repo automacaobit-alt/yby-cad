@@ -1,14 +1,19 @@
 package br.com.ybycad;
 
 import android.app.Activity;
+import android.app.AlertDialog;
 import android.content.ActivityNotFoundException;
 import android.content.ClipData;
 import android.content.Intent;
+import android.content.SharedPreferences;
 import android.database.Cursor;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
 import android.provider.OpenableColumns;
+import android.security.keystore.KeyGenParameterSpec;
+import android.security.keystore.KeyProperties;
+import android.text.InputType;
 import android.util.Base64;
 import android.util.Log;
 import android.view.View;
@@ -16,6 +21,7 @@ import android.view.WindowInsets;
 import android.view.WindowManager;
 import android.view.inputmethod.InputMethodManager;
 import android.webkit.ConsoleMessage;
+import android.webkit.JsPromptResult;
 import android.webkit.JavascriptInterface;
 import android.webkit.RenderProcessGoneDetail;
 import android.webkit.ValueCallback;
@@ -25,6 +31,7 @@ import android.webkit.WebResourceResponse;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
+import android.widget.EditText;
 import android.widget.FrameLayout;
 import android.widget.Toast;
 import java.io.ByteArrayInputStream;
@@ -34,7 +41,14 @@ import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
+import java.nio.charset.StandardCharsets;
+import java.security.GeneralSecurityException;
+import java.security.KeyStore;
 import java.util.Collections;
+import javax.crypto.Cipher;
+import javax.crypto.KeyGenerator;
+import javax.crypto.SecretKey;
+import javax.crypto.spec.GCMParameterSpec;
 import org.json.JSONObject;
 
 /**
@@ -50,6 +64,11 @@ public final class MainActivity extends Activity {
     private static final int PICK = 3;
     /** Where the page reads a design file the person chose: `?uri=` names it. */
     private static final String CHOSEN_FILE = "/.arquivo";
+
+    /** How secrets are kept: the key's name in Android's key store, the cipher, its nonce's bytes. */
+    private static final String LOCK = "ybycad";
+    private static final String CIPHER = "AES/GCM/NoPadding";
+    private static final int NONCE = 12;
 
     /** A photo takes minutes, and stops with the screen: it stays on this long after a touch. */
     private static final long AWAKE_MS = 20 * 60 * 1000;
@@ -217,6 +236,31 @@ public final class MainActivity extends Activity {
             return true;
         }
 
+        /** The page asks for the assistant's key: typed in a window of Android's own, as dots. */
+        @Override
+        public boolean onJsPrompt(WebView view, String url, String question, String given, JsPromptResult answer) {
+            if (!HOST.equals(Uri.parse(url).getHost()) || isFinishing()) {
+                answer.cancel();
+                return true;
+            }
+            EditText box = new EditText(MainActivity.this);
+            box.setSingleLine(true);
+            box.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
+            box.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_NO);
+            FrameLayout room = new FrameLayout(MainActivity.this);
+            int side = Math.round(20 * getResources().getDisplayMetrics().density);
+            room.setPadding(side, 0, side, 0);
+            room.addView(box);
+            new AlertDialog.Builder(MainActivity.this)
+                .setMessage(question)
+                .setView(room)
+                .setPositiveButton(android.R.string.ok, (window, which) -> answer.confirm(box.getText().toString()))
+                .setNegativeButton(android.R.string.cancel, (window, which) -> answer.cancel())
+                .setOnCancelListener(window -> answer.cancel())
+                .show();
+            return true;
+        }
+
         @Override
         public boolean onConsoleMessage(ConsoleMessage m) {
             Log.i(TAG, m.messageLevel() + " " + m.message());
@@ -318,6 +362,70 @@ public final class MainActivity extends Activity {
                 }
                 forget(own);
             }).start();
+        }
+
+        /** A kept secret (the assistant's key), or null. */
+        @JavascriptInterface
+        public String secret(String id) {
+            String kept = secrets().getString(id, null);
+            if (kept == null) {
+                return null;
+            }
+            try {
+                byte[] all = Base64.decode(kept, Base64.NO_WRAP);
+                Cipher cipher = Cipher.getInstance(CIPHER);
+                cipher.init(Cipher.DECRYPT_MODE, lock(), new GCMParameterSpec(128, all, 0, NONCE));
+                return new String(cipher.doFinal(all, NONCE, all.length - NONCE), StandardCharsets.UTF_8);
+            } catch (GeneralSecurityException | IOException | RuntimeException e) {
+                // Only the kind of error: never what was being read.
+                Log.e(TAG, "secret: " + e.getClass().getSimpleName());
+                return null;
+            }
+        }
+
+        /** Keep a secret, encrypted with a key that never leaves the phone's own key store. */
+        @JavascriptInterface
+        public boolean keepSecret(String id, String value) {
+            try {
+                Cipher cipher = Cipher.getInstance(CIPHER);
+                cipher.init(Cipher.ENCRYPT_MODE, lock());
+                byte[] nonce = cipher.getIV();
+                byte[] text = cipher.doFinal(value.getBytes(StandardCharsets.UTF_8));
+                if (nonce.length != NONCE) {
+                    return false;
+                }
+                byte[] all = new byte[NONCE + text.length];
+                System.arraycopy(nonce, 0, all, 0, NONCE);
+                System.arraycopy(text, 0, all, NONCE, text.length);
+                return secrets().edit().putString(id, Base64.encodeToString(all, Base64.NO_WRAP)).commit();
+            } catch (GeneralSecurityException | IOException | RuntimeException e) {
+                Log.e(TAG, "secret: " + e.getClass().getSimpleName());
+                return false;
+            }
+        }
+
+        @JavascriptInterface
+        public boolean dropSecret(String id) {
+            return secrets().edit().remove(id).commit();
+        }
+
+        private SharedPreferences secrets() {
+            return getSharedPreferences("segredos", MODE_PRIVATE);
+        }
+
+        private synchronized SecretKey lock() throws GeneralSecurityException, IOException {
+            KeyStore store = KeyStore.getInstance("AndroidKeyStore");
+            store.load(null);
+            SecretKey known = (SecretKey) store.getKey(LOCK, null);
+            if (known != null) {
+                return known;
+            }
+            KeyGenerator maker = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, "AndroidKeyStore");
+            maker.init(new KeyGenParameterSpec.Builder(LOCK, KeyProperties.PURPOSE_ENCRYPT | KeyProperties.PURPOSE_DECRYPT)
+                .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
+                .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
+                .build());
+            return maker.generateKey();
         }
 
         /** Show the keyboard for the text being written in the page. */

@@ -38,6 +38,7 @@ pub mod gate;
 mod hole_review;
 mod markdown;
 mod markdown_view;
+mod messages;
 pub(crate) mod overview;
 mod panel;
 #[cfg(not(target_arch = "wasm32"))]
@@ -50,6 +51,10 @@ pub mod settings;
 pub mod summary;
 pub(crate) mod tab_status;
 mod times;
+#[cfg(any(test, target_arch = "wasm32"))]
+mod web_client;
+#[cfg(any(test, target_arch = "wasm32"))]
+mod web_panel;
 
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
@@ -1587,9 +1592,9 @@ struct Question {
     claude_tool: Option<String>,
 }
 
-/// The AI features are on (the master switch in Settings → AI) and this is the desktop app.
+/// The AI features are on (the master switch in Settings → AI).
 pub fn shown(app: &SolveApp) -> bool {
-    app.preferences.ai_features && cfg!(not(target_arch = "wasm32"))
+    app.preferences.ai_features
 }
 
 /// The Assistant button in the application bar is shown (honours the existing preference).
@@ -1725,7 +1730,7 @@ pub(crate) fn find_cli() -> Option<std::path::PathBuf> {
 fn working_dir() -> std::path::PathBuf {
     let d = solidcraft_engine::recovery::data_dir()
         .map(|d| d.join("agent-chat").join("work"))
-        .unwrap_or_else(|| std::env::temp_dir().join("solidcraft-agent-chat"));
+        .unwrap_or_else(|| solidcraft_engine::io::vfs::temp_dir().join("solidcraft-agent-chat"));
     #[cfg(not(target_arch = "wasm32"))]
     let _ = std::fs::create_dir_all(&d);
     d
@@ -1743,6 +1748,10 @@ fn agent_wake(ctx: &egui::Context) -> Box<dyn Fn() + Send + Sync> {
     let ctx = ctx.clone();
     Box::new(move || ctx.request_repaint_after(AGENT_WAKE))
 }
+
+/// Start Claude over the internet: there is no process to start in a browser.
+#[cfg(target_arch = "wasm32")]
+pub use web_client::connect;
 
 /// Start the agent: the chat's control endpoint for its MCP bridge if needed, the process.
 #[cfg(not(target_arch = "wasm32"))]
@@ -3129,12 +3138,9 @@ fn submit(
         State::Ready => start_turn_with(app, text, image, at, files, interrupted.then_some(INTERRUPT_NOTE)),
         s => {
             app.agent_chat.queued = Some((text, image, at, files));
-            #[cfg(not(target_arch = "wasm32"))]
             if !s.running() {
                 connect(app, ctx);
             }
-            #[cfg(target_arch = "wasm32")]
-            let _ = (s, ctx);
         }
     }
 }

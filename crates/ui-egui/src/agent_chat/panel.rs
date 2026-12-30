@@ -128,6 +128,12 @@ pub enum PanelAction {
     QuoteSelection {
         text: String,
     },
+    /// Ask for the Claude key in the host's window and keep it (the browser and the Android app).
+    #[cfg(any(test, target_arch = "wasm32"))]
+    SetKey,
+    /// Delete the kept Claude key.
+    #[cfg(any(test, target_arch = "wasm32"))]
+    ForgetKey,
 }
 
 /// Run one thing the panel recorded.
@@ -203,6 +209,10 @@ pub fn run(app: &mut SolveApp, ctx: &egui::Context, action: PanelAction) {
         PanelAction::NavigateEntity(entity) => super::entity_links::navigate(app, ctx, &entity),
         PanelAction::SetFollowOpenedTabs(follow) => app.preferences.agent_follow_opened_tabs = follow,
         PanelAction::QuoteSelection { text } => super::quote_selection(app, ctx, &text),
+        #[cfg(any(test, target_arch = "wasm32"))]
+        PanelAction::SetKey => super::web_client::set_key(app, ctx),
+        #[cfg(any(test, target_arch = "wasm32"))]
+        PanelAction::ForgetKey => super::web_client::forget_key(app, ctx),
     }
 }
 
@@ -290,6 +300,12 @@ pub struct PanelView {
     pub(super) entity_index: Arc<super::entity_links::EntityIndex>,
     /// Switch to design tabs opened by the Assistant (`agent_follow_opened_tabs`).
     pub follow_opened_tabs: bool,
+    /// A Claude key is kept in this browser or phone.
+    #[cfg(any(test, target_arch = "wasm32"))]
+    pub(super) has_key: bool,
+    /// Fingers type here: Enter is a new line, and only the button sends.
+    #[cfg(any(test, target_arch = "wasm32"))]
+    pub(super) touch: bool,
 }
 
 impl PanelView {
@@ -328,6 +344,10 @@ impl PanelView {
             busy_other_tab: super::busy_other_tab(app),
             entity_index,
             follow_opened_tabs: app.preferences.agent_follow_opened_tabs,
+            #[cfg(any(test, target_arch = "wasm32"))]
+            has_key: super::web_client::has_key(app, ctx),
+            #[cfg(any(test, target_arch = "wasm32"))]
+            touch: app.touch_device,
         }
     }
 }
@@ -1231,15 +1251,13 @@ fn body(chat: &mut AgentChat, view: &PanelView, ui: &mut egui::Ui, prefs: &mut A
 
 fn content(chat: &mut AgentChat, view: &PanelView, ui: &mut egui::Ui, flow: Flow, prefs: &AgentPanelPrefs) {
     #[cfg(target_arch = "wasm32")]
-    let _ = (chat, view, flow, prefs);
+    let _ = (flow, prefs);
     #[cfg(not(target_arch = "wasm32"))]
     if !view.shared {
         ui_kit::assistant_controls(ui, |ui| switcher(chat, view, ui));
     }
     #[cfg(target_arch = "wasm32")]
-    {
-        ui.label(tr!("ui.agent_chat_desktop_only"));
-    }
+    super::web_panel::show(chat, view, ui);
     #[cfg(not(target_arch = "wasm32"))]
     desktop_body(chat, view, ui, flow, prefs);
 }

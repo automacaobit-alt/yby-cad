@@ -568,17 +568,14 @@ pub fn page(app: &mut SolveApp, ui: &mut egui::Ui) {
                 ui_kit::help_icon(ui, tr!("ui.ai_show_features_note"));
             });
             let locked = app.policy.locks("ai_toolbar_button");
-            ui.add_enabled_ui(app.preferences.ai_features && !cfg!(target_arch = "wasm32"), |ui| {
+            ui.add_enabled_ui(app.preferences.ai_features, |ui| {
                 let response =
                     crate::policy::row(ui, locked, |ui| ui_kit::checkbox(ui, tr!("ui.ai_toolbar_button"), &mut app.preferences.ai_toolbar_button))
                         .backing_on_hover_text(tr!("ui.ai_toolbar_button_note"));
                 solidcraft_ui_registry::publish_handle("prefs:ai_toolbar_button", response.rect.center());
             });
-            if cfg!(target_arch = "wasm32") {
-                ui_kit::text(ui, tr!("ui.agent_chat_desktop_only"), ui_kit::Text::Hint("desktop"));
-            }
         });
-        ui.add_enabled_ui(app.preferences.ai_features && !cfg!(target_arch = "wasm32"), |ui| {
+        ui.add_enabled_ui(app.preferences.ai_features, |ui| {
             permissions_section(app, ui);
             #[cfg(not(target_arch = "wasm32"))]
             {
@@ -589,9 +586,12 @@ pub fn page(app: &mut SolveApp, ui: &mut egui::Ui) {
                 agents_section(app, ui);
             }
             instructions_section(app, ui);
-            allowed_folders_section(app, ui);
-            panel_section(app, ui);
-            connecting_section(app, ui);
+            // A browser has no folders to allow, no window to give the chat and no program to start.
+            if cfg!(not(target_arch = "wasm32")) {
+                allowed_folders_section(app, ui);
+                panel_section(app, ui);
+                connecting_section(app, ui);
+            }
         });
         ui.add_enabled_ui(app.preferences.ai_features, |ui| pointer_section(app, ui));
         // Agents through MCP don't use the chat, so this stays on with AI features off.

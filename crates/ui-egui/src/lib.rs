@@ -789,8 +789,14 @@ impl Default for UiState {
 pub struct Services {
     /// HTTP for the agent chat's API agents (OpenAI-compatible and Anthropic-compatible endpoints); None: no API agents.
     pub agent_http: Option<agent_chat::backend::HttpFn>,
+    /// HTTP that answers later, for Claude in a browser or the Android app (`agent_chat`); None:
+    /// the host starts agents or uses `agent_http`.
+    pub agent_fetch: Option<tickets::Http>,
     /// Optional streaming (SSE) HTTP for API agents; when `None`, falls back to `agent_http`.
     pub agent_http_stream: Option<agent_chat::backend::HttpStreamFn>,
+    /// Ask the user for a secret in the host's own window, with this question; `None` from it: they
+    /// closed it. None: this host asks for none.
+    pub ask_secret: Option<Box<dyn Fn(&str) -> Option<String>>>,
     /// Show the designs the browser keeps for itself; None: the host has no such store.
     pub browser_files: Option<Box<dyn Fn()>>,
     /// The page runs in Safari, the one browser that reports a two-finger twist (Preferences

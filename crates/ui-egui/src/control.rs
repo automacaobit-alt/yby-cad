@@ -2414,6 +2414,9 @@ fn render_model(session: &solidcraft_engine::Session, cam: &Camera, mut scene: s
         }
         reply["path"] = json!(path);
     }
+    if q.inline {
+        reply["png_base64"] = json!(crate::agent_chat::backend::base64(&png.bytes));
+    }
     if let Some(labels) = labels {
         labels.write_to(&mut reply);
     }

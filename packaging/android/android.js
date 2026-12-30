@@ -6,6 +6,22 @@
   if (!android) return;
   // The app's files are inside the APK: a second copy kept for offline use would only take room.
   delete Navigator.prototype.serviceWorker;
+  // The app keeps the assistant's key in local storage, a plain file on a phone: Android keeps
+  // it encrypted instead.
+  const SECRET = "solidcraft.secret.";
+  const { getItem, setItem, removeItem } = Storage.prototype;
+  const secret = (store, key) => store === window.localStorage && String(key).startsWith(SECRET);
+  Storage.prototype.getItem = function (key) {
+    return secret(this, key) ? android.secret(String(key)) ?? null : getItem.call(this, key);
+  };
+  Storage.prototype.setItem = function (key, value) {
+    if (!secret(this, key)) return setItem.call(this, key, value);
+    if (!android.keepSecret(String(key), String(value))) throw new Error("the phone did not keep the key");
+  };
+  Storage.prototype.removeItem = function (key) {
+    if (!secret(this, key)) return removeItem.call(this, key);
+    if (!android.dropSecret(String(key))) throw new Error("the phone did not delete the key");
+  };
   // A multiple of 3, so each piece's base64 stands on its own.
   const PIECE = 3 * 256 * 1024;
   const base64 = (blob) => new Promise((resolve, reject) => {

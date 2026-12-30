@@ -182,6 +182,8 @@ pub const INTRA_LAYER_ORDER: &[&[&str]] = &[
     &["kernel-api", "kernel-services"],
     &["gpu", "ui-egui"],
     &["gpu", "mcp"],
+    // in a browser the chat runs the MCP tools itself: there is no process to run them
+    &["mcp", "ui-egui"],
     // the adapter uses smlib and step; the router uses only the adapter
     &["smlib", "kernel-solidcore"],
     // the adapter's subdivision chart tests fit Form cages (dev only)

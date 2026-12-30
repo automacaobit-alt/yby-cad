@@ -29,6 +29,17 @@ const execute = (command, params) => run(`window.solidcraft.execute(${JSON.strin
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 await run(`window.solidcraft.request("ui.home", {open: false})`);
+// The assistant's key: kept, read back, not in the page's own plain storage, deleted.
+const key = "solidcraft.secret.teste";
+const kept = await run(`(() => {
+  localStorage.setItem("${key}", "um segredo");
+  const read = localStorage.getItem("${key}");
+  const plain = Object.keys(localStorage).includes("${key}");
+  localStorage.removeItem("${key}");
+  return JSON.stringify([read, plain, localStorage.getItem("${key}")]);
+})()`);
+if (kept !== '["um segredo",false,null]') throw new Error(`the phone keeps secrets wrong: ${kept}`);
+console.log("secret kept and deleted");
 await execute("solid.box", { length: 15, width: 550, height: 720, body_name: "Lado", operation: "new" });
 await execute("solid.box", { length: 400, width: 15, height: 720, corner: [15, -15, 0], body_name: "Porta", operation: "new" });
 await run(`window.solidcraft.request("ui.start", {command: "appearance.photo"})`);

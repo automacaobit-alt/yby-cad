@@ -65,6 +65,8 @@ solidcraft-ui-intent = { workspace = true }
 solidcraft-look = { workspace = true }
 # The widget registry (handles, rects, counts) the UI kit publishes into.
 solidcraft-ui-registry = { workspace = true }
+# The assistant's tools, run in the app itself where no process can be started (a browser).
+solidcraft-mcp = { workspace = true }
 solidcraft-color = { workspace = true }
 solidcraft-ui-text = { workspace = true }
 # `msg!`: a message id the English catalog lacks does not compile, and becomes a number.

@@ -12530,3 +12530,277 @@ fn format_usage_reflects_claude_auto_compact_window_and_keeps_model_window_in_to
     assert_eq!(short, "100k / 200k (50%)");
     assert!(tip.contains("Context window: 200000"), "{tip}");
 }
+
+/// Claude's API as the browser's `fetch` sees it: answers in the order given, and keeps what was
+/// asked.
+#[derive(Clone, Default)]
+struct FakeClaude {
+    answers: Arc<Mutex<std::collections::VecDeque<(u16, Value)>>>,
+    asked: Arc<Mutex<Vec<backend::HttpRequest>>>,
+}
+
+impl FakeClaude {
+    fn answering(answers: impl IntoIterator<Item = (u16, Value)>) -> Self {
+        let fake = Self::default();
+        fake.answers.lock().unwrap().extend(answers);
+        fake
+    }
+
+    fn http(&self) -> crate::tickets::Http {
+        let fake = self.clone();
+        Arc::new(move |request, reply| {
+            fake.asked.lock().unwrap().push(request);
+            // Nothing left to answer: the request stays open.
+            match fake.answers.lock().unwrap().pop_front() {
+                Some((status, body)) => {
+                    let _ = reply.send(Ok((status, body.to_string().into_bytes())));
+                }
+                None => std::mem::forget(reply),
+            }
+        })
+    }
+
+    fn body(&self, n: usize) -> Value {
+        serde_json::from_slice(self.asked.lock().unwrap()[n].body.as_deref().unwrap()).unwrap()
+    }
+
+    fn requests(&self) -> usize {
+        self.asked.lock().unwrap().len()
+    }
+}
+
+#[derive(Default)]
+struct WebKeys(Mutex<HashMap<String, String>>);
+
+impl backend::Secrets for WebKeys {
+    fn get(&self, id: &str) -> Result<Option<String>, String> {
+        Ok(self.0.lock().unwrap().get(id).cloned())
+    }
+    fn set(&self, id: &str, secret: &str) -> Result<(), String> {
+        self.0.lock().unwrap().insert(id.into(), secret.into());
+        Ok(())
+    }
+    fn delete(&self, id: &str) -> Result<(), String> {
+        self.0.lock().unwrap().remove(id);
+        Ok(())
+    }
+}
+
+const WEB_KEY: &str = "sk-ant-not-a-real-key-000";
+
+fn said(text: &str) -> (u16, Value) {
+    (200, json!({"content": [{"type": "text", "text": text}], "stop_reason": "end_turn", "usage": {"input_tokens": 10, "output_tokens": 5}}))
+}
+
+fn calls(calls: &[(&str, &str, Value)]) -> (u16, Value) {
+    let blocks: Vec<Value> = calls.iter().map(|(id, name, input)| json!({"type": "tool_use", "id": id, "name": name, "input": input})).collect();
+    (200, json!({"content": blocks, "stop_reason": "tool_use"}))
+}
+
+/// An app whose user typed the key and sent one message, as on a phone.
+fn web_chat(fake: &FakeClaude) -> (SolveApp, egui::Context) {
+    let services = crate::Services {
+        agent_fetch: Some(fake.http()),
+        secrets: Some(Arc::new(WebKeys::default())),
+        ask_secret: Some(Box::new(|_| Some(format!("  {WEB_KEY}\n")))),
+        ..Default::default()
+    };
+    let mut app = SolveApp::new(solidcraft_engine::Session::default(), services);
+    let ctx = crate::fonts::test_context();
+    assert!(!web_client::has_key(&app, &ctx));
+    panel::run(&mut app, &ctx, panel::PanelAction::SetKey);
+    assert!(web_client::has_key(&app, &ctx));
+    poll(&mut app, &ctx);
+    assert_eq!(app.agent_chat.state(), State::Ready);
+    start_turn(&mut app, "a box, please".into(), false, None, Vec::new());
+    (app, ctx)
+}
+
+/// Frames until the answer is in, or something waits for the user.
+fn web_frames(app: &mut SolveApp, ctx: &egui::Context) {
+    for _ in 0..500 {
+        poll(app, ctx);
+        app.drain_control(ctx);
+        app.poll_control_jobs(ctx);
+        if app.agent_chat.state() != State::Busy || !app.agent_chat.held.is_empty() {
+            return;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(5));
+    }
+    panic!("no end: {:?}", app.agent_chat.items);
+}
+
+/// The results sent back for a round of tool calls: each call's id and whether it failed.
+fn results(body: &Value) -> Vec<(String, bool)> {
+    let last = body["messages"].as_array().unwrap().last().unwrap();
+    last["content"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|b| b["type"] == "tool_result")
+        .map(|b| (b["tool_use_id"].as_str().unwrap().to_owned(), b["is_error"] == true))
+        .collect()
+}
+
+/// In a browser Claude draws with the same tools as on the desktop: each call goes through the
+/// chat's gate, its result goes back, and the answer ends the turn.
+#[test]
+fn claude_in_a_browser_draws_and_answers() {
+    let box_ = json!({"id": "solid.box", "params": {"length": 100, "width": 60, "height": 40}});
+    let fake = FakeClaude::answering([
+        calls(&[("a", "call_command", box_), ("b", "inspect_design", json!({})), ("c", "run_script", json!({"code": "1"}))]),
+        said("Done: a box."),
+    ]);
+    let (mut app, ctx) = web_chat(&fake);
+    web_frames(&mut app, &ctx);
+    assert_eq!(app.agent_chat.state(), State::Ready, "{:?}", app.agent_chat.items);
+    assert_eq!(app.session.model.state().bodies.len(), 1, "{:?}", app.agent_chat.items);
+    assert_eq!(fake.requests(), 2);
+    // A tool that is not offered here is refused, not run.
+    assert_eq!(results(&fake.body(1)), [("a".to_owned(), false), ("b".to_owned(), false), ("c".to_owned(), true)]);
+    assert!(app.agent_chat.items.iter().any(|i| matches!(i, Item::Agent { text, thought: false } if text == "Done: a box.")));
+    assert!(app.agent_chat.items.iter().any(|i| matches!(i, Item::Changes { .. })));
+    let first = fake.body(0);
+    let names: Vec<&str> = first["tools"].as_array().unwrap().iter().filter_map(|t| t["name"].as_str()).collect();
+    assert!(names.contains(&"batch") && names.contains(&"screenshot"), "{names:?}");
+    assert!(!names.contains(&"run_script") && !names.contains(&"pending"), "{names:?}");
+}
+
+/// The key goes to Anthropic's address in its own header, and nowhere else.
+#[test]
+fn the_browser_key_goes_only_to_anthropic() {
+    let fake = FakeClaude::answering([said("Hello.")]);
+    let (mut app, ctx) = web_chat(&fake);
+    web_frames(&mut app, &ctx);
+    {
+        let asked = fake.asked.lock().unwrap();
+        assert_eq!(asked.len(), 1);
+        assert_eq!(asked[0].url, "https://api.anthropic.com/v1/messages");
+        let keyed: Vec<&str> = asked[0].headers.iter().filter(|(_, v)| v.contains(WEB_KEY)).map(|(n, _)| n.as_str()).collect();
+        assert_eq!(keyed, ["x-api-key"]);
+        assert!(!String::from_utf8_lossy(asked[0].body.as_deref().unwrap()).contains(WEB_KEY));
+    }
+    assert!(!format!("{:?}", app.agent_chat.items).contains(WEB_KEY));
+    panel::run(&mut app, &ctx, panel::PanelAction::ForgetKey);
+    assert!(!web_client::has_key(&app, &ctx));
+    assert!(app.agent_chat.backend.is_none());
+    // Something else pasted by mistake is neither kept nor sent.
+    app.services.ask_secret = Some(Box::new(|_| Some("my password".into())));
+    panel::run(&mut app, &ctx, panel::PanelAction::SetKey);
+    assert!(!web_client::has_key(&app, &ctx));
+    assert_eq!(fake.requests(), 1);
+}
+
+/// Saving a file waits for the user; a no goes back to Claude as a failed call.
+#[test]
+fn claude_in_a_browser_asks_before_files() {
+    let save = json!({"id": "file.save_as", "params": {"path": "/tmp/part.sc"}});
+    let fake = FakeClaude::answering([calls(&[("a", "call_command", save)]), said("Not saved.")]);
+    let (mut app, ctx) = web_chat(&fake);
+    web_frames(&mut app, &ctx);
+    let id = app.agent_chat.items.iter().find_map(|i| if let Item::Approval { id, answer: None, .. } = i { Some(*id) } else { None });
+    assert_eq!(fake.requests(), 1);
+    panel::run(&mut app, &ctx, panel::PanelAction::Approve(id.expect("an approval card"), false));
+    web_frames(&mut app, &ctx);
+    assert_eq!(results(&fake.body(1)), [("a".to_owned(), true)]);
+    assert_eq!(app.agent_chat.state(), State::Ready);
+}
+
+/// Stop ends the turn at once, and the conversation stays one the API takes: every call has its
+/// result, and a message without an answer is gone.
+#[test]
+fn stopping_claude_in_a_browser_keeps_the_conversation_whole() {
+    let save = json!({"id": "file.save_as", "params": {"path": "/tmp/part.sc"}});
+    let fake = FakeClaude::answering([calls(&[("a", "call_command", save), ("b", "inspect_design", json!({}))])]);
+    let (mut app, ctx) = web_chat(&fake);
+    web_frames(&mut app, &ctx);
+    cancel(&mut app);
+    web_frames(&mut app, &ctx);
+    assert_eq!(app.agent_chat.state(), State::Ready);
+    // Asked, not answered, stopped.
+    start_turn(&mut app, "never mind".into(), false, None, Vec::new());
+    poll(&mut app, &ctx);
+    let messages = fake.body(1)["messages"].clone();
+    assert_eq!(messages.as_array().unwrap().len(), 4, "{messages}");
+    let answered: Vec<&Value> = messages[2]["content"].as_array().unwrap().iter().map(|b| &b["tool_use_id"]).collect();
+    assert_eq!(answered, ["a", "b"]);
+    cancel(&mut app);
+    web_frames(&mut app, &ctx);
+    fake.answers.lock().unwrap().push_back(said("Hello."));
+    start_turn(&mut app, "hello".into(), false, None, Vec::new());
+    web_frames(&mut app, &ctx);
+    assert!(!fake.body(2).to_string().contains("never mind"));
+}
+
+/// A wrong key or no credit is said in the API's own words, without trying again; a declined
+/// message is not sent again with the next one.
+#[test]
+fn claude_in_a_browser_tells_why_there_is_no_answer() {
+    let refused = (401, json!({"type": "error", "error": {"type": "authentication_error", "message": "invalid x-api-key"}}));
+    let fake = FakeClaude::answering([refused]);
+    let (mut app, ctx) = web_chat(&fake);
+    web_frames(&mut app, &ctx);
+    assert_eq!(fake.requests(), 1);
+    assert!(app.agent_chat.items.iter().any(|i| matches!(i, Item::Notice { text, error: true } if text.contains("invalid x-api-key"))));
+
+    let fake = FakeClaude::answering([(200, json!({"content": [], "stop_reason": "refusal"})), said("Hello.")]);
+    let (mut app, ctx) = web_chat(&fake);
+    web_frames(&mut app, &ctx);
+    start_turn(&mut app, "hello".into(), false, None, Vec::new());
+    web_frames(&mut app, &ctx);
+    assert_eq!(fake.body(1)["messages"].as_array().unwrap().len(), 1);
+}
+
+/// A picture of the design comes back in the app's answer, as a browser has no files to pass it
+/// by, and goes to Claude as a picture.
+#[test]
+fn claude_in_a_browser_sees_the_design() {
+    let mut png = Vec::new();
+    image::DynamicImage::new_rgb8(4, 4).write_to(&mut std::io::Cursor::new(&mut png), image::ImageFormat::Png).unwrap();
+    let fake = FakeClaude::answering([calls(&[("a", "screenshot", json!({"path": "/tmp/x.png", "width": 4000}))]), said("I see it.")]);
+    let (tx, rx) = channel();
+    let mut client = web_client::WebClient::new(fake.http(), WEB_KEY.into(), tx, Box::new(|| {}));
+    client.prompt(&[PromptPart::Text("look".into())]);
+    let mut pictures = 0;
+    for _ in 0..50 {
+        let ended = client.poll().iter().any(|e| matches!(e, Event::TurnEnded { .. }));
+        for request in rx.try_iter() {
+            let result = if request.method == "ui.render" {
+                assert!(request.params.get("path").is_none(), "{}", request.params);
+                assert_eq!(request.params["inline"], true);
+                assert!(request.params["width"].as_u64().unwrap() <= 1200);
+                pictures += 1;
+                json!({"bytes": png.len(), "width": 4, "height": 4, "png_base64": backend::base64(&png)})
+            } else {
+                json!({})
+            };
+            request.reply.send(json!({"ok": true, "result": result})).unwrap();
+        }
+        if ended {
+            break;
+        }
+    }
+    assert_eq!(pictures, 1);
+    let sent = fake.body(1).to_string();
+    assert!(sent.contains(&backend::base64(&png)), "{sent}");
+}
+
+/// The browser's panel draws in each of its states, and offers the key first.
+#[test]
+fn the_browser_panel_draws() {
+    let fake = FakeClaude::answering([said("**Hello.**")]);
+    let (mut app, ctx) = web_chat(&fake);
+    let mut draw = |app: &mut SolveApp, has_key: bool| {
+        let mut view = panel::PanelView::of(app, &ctx);
+        view.has_key = has_key;
+        let input = egui::RawInput { screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(300.0, 600.0))), ..Default::default() };
+        let _ = ctx.run_ui(input, |ui| web_panel::show(&mut app.agent_chat, &view, ui));
+        app.agent_chat.report.extent.take().expect("the panel says how tall it is").2
+    };
+    assert!(draw(&mut app, false) > 0.0);
+    assert!(draw(&mut app, true) > 0.0);
+    web_frames(&mut app, &crate::fonts::test_context());
+    app.agent_chat.push(Item::Approval { id: 1, title: "file.save_as".into(), tool: "file.save_as".into(), answer: None });
+    app.agent_chat.notice("no connection", true);
+    assert!(draw(&mut app, true) > 0.0);
+}

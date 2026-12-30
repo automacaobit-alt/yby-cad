@@ -565,13 +565,9 @@ fn retract_if_failed(chat: &mut AgentChat, at: Option<usize>) -> Result<(), Stri
     Err(format!("the Assistant could not start, so nothing was sent: {why}"))
 }
 
-#[cfg(not(target_arch = "wasm32"))]
 fn connect_active(app: &mut SolveApp, ctx: &egui::Context) {
     super::connect(app, ctx);
 }
-
-#[cfg(target_arch = "wasm32")]
-fn connect_active(_app: &mut SolveApp, _ctx: &egui::Context) {}
 
 /// Start the agent of a tab behind the shown one, as the shown tab's Connect does: the agent that
 /// tab's conversation picked (else the default), on an endpoint of its own for its tools.
