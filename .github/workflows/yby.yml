@@ -160,6 +160,10 @@ jobs:
             pacotes: -p solidcraft-ui-egui
           - nome: linha de comando
             pacotes: -p solidcraft-cli
+          # O que a versao do celular tem de diferente, sem esperar as duas horas dela.
+          - nome: celular
+            pacotes: -p solidcraft-engine --target wasm32-unknown-unknown --features solidcraft-engine/bundled-render-library,solidcraft-engine/raytrace-cpu
+            so_programa: true
     env:
       CARGO_PROFILE_DEV_DEBUG: "false"
     steps:
@@ -167,7 +171,7 @@ jobs:
       - name: Abrir espaco
         run: sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc
       - name: Conferir
-        run: cargo clippy ${{ matrix.pacotes }} --lib --tests --locked --keep-going
+        run: cargo clippy ${{ matrix.pacotes }} --lib ${{ matrix.so_programa && ' ' || '--tests' }} --locked --keep-going
 
   arquivos:
     name: Arquivos (${{ matrix.nome }})
@@ -410,7 +414,7 @@ jobs:
           CARGO_BUILD_JOBS: "2"
         run: >-
           nice -n 19 ionice -c 3 trunk build --release --public-url ./ --no-default-features
-          --features profile,mesh-convert,cadir,solidcore
+          --features raytrace-cpu,bundled-render-library,profile,mesh-convert,cadir,solidcore
       - name: Mostrar os tamanhos
         run: du -sh dist/web && find dist/web -name '*.wasm' -exec ls -l {} + && find dist/web -name '*_bg.wasm' -exec sh -c 'gzip -c "$1" | wc -c' _ {} \;
       - name: Entregar a versao de navegador

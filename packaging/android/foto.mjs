@@ -1,0 +1,54 @@
+// Has the app in the emulator take a realistic photo, over the page's own `window.solidcraft`.
+//   node --experimental-websocket foto.mjs <local port of the WebView's debugging socket> <shown>
+// Prints how long it took; fails when the photo does. `shown` runs once the photo's window is open.
+import { execSync } from "node:child_process";
+
+const [port, shown] = process.argv.slice(2);
+const pages = await (await fetch(`http://127.0.0.1:${port}/json`)).json();
+const page = pages.find((p) => p.type === "page");
+const socket = new WebSocket(page.webSocketDebuggerUrl.replace(/\/\/[^/]*/, `//127.0.0.1:${port}`));
+await new Promise((resolve, reject) => { socket.onopen = resolve; socket.onerror = () => reject(new Error("no connection to the page")); });
+const waiting = new Map();
+socket.onmessage = ({ data }) => {
+  const answer = JSON.parse(data);
+  waiting.get(answer.id)?.(answer);
+  waiting.delete(answer.id);
+};
+let asked = 0;
+const run = async (code) => {
+  const id = ++asked;
+  const answer = await new Promise((resolve) => {
+    waiting.set(id, resolve);
+    socket.send(JSON.stringify({ id, method: "Runtime.evaluate", params: { expression: code, awaitPromise: true, returnByValue: true } }));
+  });
+  const { result, exceptionDetails } = answer.result ?? {};
+  if (!result || exceptionDetails) throw new Error(JSON.stringify(exceptionDetails ?? answer).slice(0, 900));
+  return result.value;
+};
+const execute = (command, params) => run(`window.solidcraft.execute(${JSON.stringify(command)}, ${JSON.stringify(params)})`);
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+await run(`window.solidcraft.request("ui.home", {open: false})`);
+await execute("solid.box", { length: 15, width: 550, height: 720, body_name: "Lado", operation: "new" });
+await execute("solid.box", { length: 400, width: 15, height: 720, corner: [15, -15, 0], body_name: "Porta", operation: "new" });
+await run(`window.solidcraft.request("ui.start", {command: "appearance.photo"})`);
+await sleep(3000);
+if (shown) execSync(shown, { stdio: "inherit" });
+const started = Date.now();
+const ready = await execute("appearance.photo", { finish: "oak" });
+const { job } = await execute("render.start", { setup: ready.setup });
+console.log(`photo of ${ready.width} x ${ready.height}`);
+for (let last = -1; ; await sleep(2000)) {
+  const status = await execute("render.status", { job });
+  if (status.error) throw new Error(JSON.stringify(status.error));
+  const { phase, done, total } = status.progress;
+  const share = Math.floor((10 * done) / Math.max(total, 1));
+  const seconds = Math.round((Date.now() - started) / 1000);
+  if (share !== last) console.log(`${seconds} s: ${phase}, ${share * 10}%`);
+  last = share;
+  if (phase === "completed") break;
+  if (phase === "failed" || phase === "cancelled") throw new Error(`the photo ended as ${phase}`);
+  if (seconds > 720) throw new Error("the photo took more than 12 minutes");
+}
+console.log("photo taken");
+socket.close();

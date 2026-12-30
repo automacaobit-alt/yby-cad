@@ -3,7 +3,7 @@
 
 use solidcraft_render::{
     ExecutorDescriptor,
-    job::{CpuHost, ErrorCode, HostKind, Integrator, JobError, JobHandle, JobId, JobStatus, Phase, RenderFrame},
+    job::{CpuHost, ErrorCode, Integrator, JobError, JobHandle, JobId, JobStatus, Phase, RenderFrame},
 };
 use std::collections::VecDeque;
 use std::sync::{
@@ -13,11 +13,11 @@ use std::sync::{
 
 static NEXT_OWNER: AtomicU64 = AtomicU64::new(1);
 
-/// The native CPU worker has two explicit execution methods. This pure metadata
-/// lookup neither creates a host nor enables raytracing in cooperative/feature-off builds.
+/// The native CPU worker and the browser's host have two explicit execution methods. This pure
+/// metadata lookup neither creates a host nor enables raytracing in feature-off builds.
 /// A stopped native host keeps its descriptor, marked unavailable by the host.
 pub(crate) fn cpu_raytrace_descriptor(host: Option<&CpuHost>) -> Option<ExecutorDescriptor> {
-    let host = host.filter(|host| host.kind() == HostKind::NativeWorker)?;
+    let host = host.filter(|host| host.traces())?;
     host.descriptor_for(Integrator::Raytrace).ok()
 }
 

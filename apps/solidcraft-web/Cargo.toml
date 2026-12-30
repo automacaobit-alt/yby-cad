@@ -26,6 +26,8 @@ solidcore = ["solidcraft-engine/solidcore", "solidcraft-engine-app/solidcore"]
 # no network code for them and no endpoint.
 usage-stats = ["solidcraft-ui-egui/usage-stats"]
 bundled-render-library = ["solidcraft-engine/bundled-render-library"]
+# Realistic photos: the page traces the rays itself, a little at every frame.
+raytrace-cpu = ["solidcraft-engine/raytrace-cpu"]
 # The profiler, compiled in so any build can say where its time goes (the Profile operations
 # preference, SOLIDCRAFT_PROFILE=1, diagnostics.profile); it records nothing until asked.
 profile = ["solidcraft-engine/profile"]

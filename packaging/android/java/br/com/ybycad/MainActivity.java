@@ -51,6 +51,10 @@ public final class MainActivity extends Activity {
     /** Where the page reads a design file the person chose: `?uri=` names it. */
     private static final String CHOSEN_FILE = "/.arquivo";
 
+    /** A photo takes minutes, and stops with the screen: it stays on this long after a touch. */
+    private static final long AWAKE_MS = 20 * 60 * 1000;
+
+    private final Runnable sleep = () -> getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
     private WebView web;
     private ValueCallback<Uri[]> chosen;
     /** The file being saved: written here first, then copied to where the person says. */
@@ -65,7 +69,17 @@ public final class MainActivity extends Activity {
         super.onCreate(state);
         waiting = new File(getCacheDir(), "salvar.tmp");
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_FULLSCREEN);
+        // For packaging/android/testar.sh: only a computer the phone trusts (adb) can reach the page.
+        if (getIntent().getBooleanExtra("teste", false)) WebView.setWebContentsDebuggingEnabled(true);
         show();
+    }
+
+    @Override
+    public void onUserInteraction() {
+        super.onUserInteraction();
+        getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        getWindow().getDecorView().removeCallbacks(sleep);
+        getWindow().getDecorView().postDelayed(sleep, AWAKE_MS);
     }
 
     private void show() {

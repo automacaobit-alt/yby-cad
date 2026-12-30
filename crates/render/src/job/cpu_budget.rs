@@ -11,6 +11,10 @@ const GIB: u64 = 1024 * MIB;
 pub const NATIVE_CPU_POOL_BYTES: u64 = 256 * GIB;
 /// Hard implementation ceilings; individual requests retain their selected envelope.
 pub const MAX_CPU_WORK: u64 = 1 << 60;
+/// Compact's cumulative work. The browser has no larger profile to move on to (they need more
+/// memory than a page gets) and its jobs can be stopped at every frame, so its photos get the
+/// time they need within Compact's memory.
+const COMPACT_WORK: u64 = if cfg!(target_arch = "wasm32") { 64_000_000_000 } else { 1_000_000_000 };
 pub const MAX_CPU_TRIANGLES: usize = 8_000_000;
 pub const MAX_CPU_BODIES: usize = 262_144;
 /// Maximum admitted primary-film samples, shared with the display resolver.
@@ -88,7 +92,7 @@ impl CpuBudget {
                 max_bodies: 16_384,
                 max_geometry_bytes: super::image::MAX_GEOMETRY_BYTES,
                 max_job_bytes: super::image::MAX_JOB_BYTES,
-                max_work_units: 1_000_000_000,
+                max_work_units: COMPACT_WORK,
             },
             Self::Studio => CpuBudgetLimits {
                 max_dimension: 8192,

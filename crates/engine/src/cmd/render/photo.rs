@@ -14,6 +14,7 @@ use solidcraft_doc::render_surface::{
 use solidcraft_doc::render_texture_resources::{TextureProvenance, TextureResource, TextureResources};
 use solidcraft_geom::prelude::*;
 use solidcraft_geom::{Aabb3, Mesh, MeshGeom};
+use solidcraft_render::job::HostKind;
 use solidcraft_render::{ProductMesh, ProductScene, glass_model::GlassModel, job::textures::PlanarFrame, stage::StagePanel};
 use solidcraft_viewport::pattern::{self, Pattern};
 use solidcraft_viewport::surface::srgb8_to_linear;
@@ -163,9 +164,13 @@ fn place(scene: PhotoScene) -> Place {
     }
 }
 
-/// Width, height and rays per pixel.
-fn picture(quality: PhotoQuality) -> (u32, u32, u32) {
+/// Width, height and rays per pixel. In a browser, on a phone too, one core takes the photo
+/// between the page's frames (`by_page`): smaller pictures, or it would take the better part of an hour.
+fn picture(quality: PhotoQuality, by_page: bool) -> (u32, u32, u32) {
     match quality {
+        PhotoQuality::Draft if by_page => (480, 360, 8),
+        PhotoQuality::Good if by_page => (640, 480, 16),
+        PhotoQuality::Best if by_page => (1024, 768, 16),
         PhotoQuality::Draft => (640, 480, 8),
         PhotoQuality::Good => (1024, 768, 16),
         PhotoQuality::Best => (1600, 1200, 32),
@@ -484,11 +489,12 @@ pub(super) fn prepare(s: &mut Session, params: &Value) -> Result<Value> {
         Value::Null => PhotoParams::default(),
         _ => serde_json::from_value(params.clone()).map_err(|e| bad(COMMAND, e.to_string()))?,
     };
+    let by_page = s.render_job_host().is_some_and(|host| host.kind() == HostKind::Cooperative);
     let scene = crate::product_scene::extract(s)?;
     if scene.bounds.is_empty() {
         return Err(bad(COMMAND, "there is nothing visible to take a photo of"));
     }
-    let (width, height, rays) = picture(input.quality);
+    let (width, height, rays) = picture(input.quality, by_page);
     let camera = camera(s, &scene, &input, f64::from(width) / f64::from(height))?;
     let place = place(input.scene);
     let light = super::library::hdr_resource(place.light, COMMAND)?;
@@ -525,9 +531,9 @@ pub(super) fn prepare(s: &mut Session, params: &Value) -> Result<Value> {
         }})
     } else {
         json!({"method": "cpu_raytrace", "options": {
-            "budget": "studio", "path": {"max_depth": bounces}, "progressive": {"samples_per_pixel": rays, "seed": 81}, "denoise": true,
+            "budget": if by_page { "compact" } else { "studio" }, "path": {"max_depth": bounces}, "progressive": {"samples_per_pixel": rays, "seed": 81}, "denoise": true,
             "output": {"tone_map": "aces_fitted"}, "lights": [], "punctual_lights": [], "area_lights": [],
-            "hdr": {"resource": light.id(), "intensity": 1.0, "rotation_rad": turn, "samples": 16},
+            "hdr": {"resource": light.id(), "intensity": 1.0, "rotation_rad": turn, "samples": if by_page { 4 } else { 16 }},
         }})
     };
     let mut setup = read(json!({
@@ -693,6 +699,36 @@ mod tests {
         s.execute("appearance.assign", &json!({"faces": [[200, -7.5, 720]], "body": "Door", "appearance": "Glass - Clear"})).unwrap();
         let refused = s.execute(COMMAND, &json!({})).unwrap_err().to_string();
         assert!(refused.contains("only a small part of `Door` is see-through"), "{refused}");
+    }
+
+    /// A browser, on a phone too, has no worker: the page itself takes the photo, a little at every
+    /// frame, in the smallest memory profile.
+    #[test]
+    fn a_page_takes_the_photo_itself_a_little_at_a_time() {
+        let mut s = cupboard();
+        let host = CpuHost::cooperative_tracing();
+        s.set_render_job_host(Some(host.clone())).unwrap();
+        s.execute("appearance.assign", &json!({"bodies": ["Side"], "appearance": "Wood - Walnut"})).unwrap();
+        s.execute("appearance.assign", &json!({"bodies": ["Door"], "appearance": "Glass - Clear"})).unwrap();
+        for scene in ["studio", "workshop", "daylight", "dark", "room", "loft"] {
+            for quality in ["draft", "good", "best"] {
+                s.execute(COMMAND, &json!({"scene": scene, "quality": quality})).unwrap();
+                s.execute("render.preflight", &json!({"setup": PHOTO})).unwrap_or_else(|e| panic!("{scene}, {quality}: {e}"));
+            }
+        }
+        s.execute(COMMAND, &json!({})).unwrap();
+        s.execute("render.settings.set", &json!({"name": PHOTO, "set": {"width": 16, "height": 12}})).unwrap();
+        let job = s.execute("render.start", &json!({"setup": PHOTO})).unwrap()["job"].clone();
+        let handle = s.render_job_handle(serde_json::from_value(job).unwrap()).unwrap();
+        assert!(handle.frame().unwrap().is_none(), "nothing happens until the page gives it time");
+        let mut turns = 0;
+        while host.pump(1024).unwrap() {
+            turns += 1;
+            assert!(turns < 1_000_000, "the photo never ends");
+        }
+        let done = handle.status().unwrap();
+        assert!(done.error.is_none(), "{:?}", done.error);
+        assert!(turns > 10 && handle.frame().unwrap().is_some());
     }
 
     /// The wall stands behind the design whichever side the photo is taken from, clear of it.

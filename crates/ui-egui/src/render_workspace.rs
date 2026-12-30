@@ -1064,6 +1064,9 @@ pub fn sync_backend(app: &mut SolveApp) {
     }
 }
 
+/// How long of each frame the page works on its images: it still answers a finger meanwhile.
+const PUMP: std::time::Duration = std::time::Duration::from_millis(40);
+
 /// Cooperative work belongs to the frame loop, never to a status/control request. Keep
 /// scheduling frames even after leaving Render so a browser job can finish in Design.
 pub fn tick(app: &mut SolveApp, ctx: &egui::Context) {
@@ -1083,7 +1086,15 @@ pub fn tick(app: &mut SolveApp, ctx: &egui::Context) {
         ctx.request_repaint_after(std::time::Duration::from_millis(100));
     }
     if let Some(host) = &app.render_workspace.image_host {
-        match host.pump(1024) {
+        // A photo is billions of units: a frame gives them a share of its time, not a count.
+        let started = web_time::Instant::now();
+        let more = loop {
+            match host.pump(1024) {
+                Ok(true) if started.elapsed() < PUMP => {}
+                ended => break ended,
+            }
+        };
+        match more {
             Ok(true) => ctx.request_repaint(),
             Ok(false) => {}
             Err(e) => app.set_status(e.to_string(), true),
@@ -2524,7 +2535,13 @@ fn decode_image(png: &[u8], width: u32, height: u32) -> Result<egui::ColorImage,
     decode_render_image(png, width, height, RenderLimits::default(), 8192)
 }
 
-pub(crate) fn decode_render_image(png: &[u8], width: u32, height: u32, budget: RenderLimits, max_texture_side: usize) -> Result<egui::ColorImage, String> {
+pub(crate) fn decode_render_image(
+    png: &[u8],
+    width: u32,
+    height: u32,
+    budget: RenderLimits,
+    max_texture_side: usize,
+) -> Result<egui::ColorImage, String> {
     decode_render_image_filtered(png, width, height, budget, max_texture_side, image::imageops::FilterType::Triangle)
 }
 

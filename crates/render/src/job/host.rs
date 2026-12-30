@@ -345,6 +345,7 @@ mod light_union_lease_tests {
             executor: None,
             shared: ImageHost::shared(MEMORY_LIMIT),
             kind: HostKind::NativeWorker,
+            traces: true,
             running: Mutex::new(None),
             _worker: None,
         }));
@@ -1872,6 +1873,8 @@ struct Owner {
     executor: Option<Arc<dyn ImageExecutor>>,
     shared: Arc<Shared>,
     kind: HostKind,
+    /// Whether it takes CPU ray tracing jobs.
+    traces: bool,
     running: Mutex<Option<Running>>,
     #[cfg(not(target_arch = "wasm32"))]
     _worker: Option<std::thread::JoinHandle<()>>,
@@ -1960,6 +1963,21 @@ impl ImageHost {
             executor: None,
             shared: Self::shared(MEMORY_LIMIT),
             kind: HostKind::Cooperative,
+            traces: false,
+            running: Mutex::new(None),
+            #[cfg(not(target_arch = "wasm32"))]
+            _worker: None,
+        }))
+    }
+
+    /// A cooperative host that also takes CPU ray tracing jobs, one worker in its caller's own
+    /// thread: the browser's, which pumps it for a share of every frame.
+    pub fn cooperative_tracing() -> Self {
+        Self(Arc::new(Owner {
+            executor: None,
+            shared: Self::shared(MEMORY_LIMIT),
+            kind: HostKind::Cooperative,
+            traces: true,
             running: Mutex::new(None),
             #[cfg(not(target_arch = "wasm32"))]
             _worker: None,
@@ -1973,6 +1991,7 @@ impl ImageHost {
             executor: Some(executor),
             shared: Self::shared(MEMORY_LIMIT),
             kind: HostKind::Cooperative,
+            traces: false,
             running: Mutex::new(None),
             #[cfg(not(target_arch = "wasm32"))]
             _worker: None,
@@ -1982,7 +2001,7 @@ impl ImageHost {
     pub fn for_platform() -> Result<Self> {
         #[cfg(target_arch = "wasm32")]
         {
-            Ok(Self::cooperative())
+            Ok(Self::cooperative_tracing())
         }
         #[cfg(not(target_arch = "wasm32"))]
         {
@@ -2007,7 +2026,14 @@ impl ImageHost {
             .name("solidcraft-render".into())
             .spawn(move || native_worker(worker_shared))
             .map_err(|e| JobError::new(ErrorCode::HostUnavailable, format!("could not start CPU image worker: {e}")))?;
-        Ok(Self(Arc::new(Owner { executor: None, shared, kind: HostKind::NativeWorker, running: Mutex::new(None), _worker: Some(worker) })))
+        Ok(Self(Arc::new(Owner {
+            executor: None,
+            shared,
+            kind: HostKind::NativeWorker,
+            traces: true,
+            running: Mutex::new(None),
+            _worker: Some(worker),
+        })))
     }
 
     /// Start an isolated bounded native worker. GPU discovery occurs before registration.
@@ -2026,7 +2052,14 @@ impl ImageHost {
             .name("solidcraft-render".into())
             .spawn(move || native_worker(worker_shared))
             .map_err(|e| JobError::new(ErrorCode::HostUnavailable, format!("could not start image worker: {e}")))?;
-        Ok(Self(Arc::new(Owner { executor: Some(executor), shared, kind: HostKind::NativeWorker, running: Mutex::new(None), _worker: Some(worker) })))
+        Ok(Self(Arc::new(Owner {
+            executor: Some(executor),
+            shared,
+            kind: HostKind::NativeWorker,
+            traces: true,
+            running: Mutex::new(None),
+            _worker: Some(worker),
+        })))
     }
 
     /// For a process about to exit: cancel every job, stop the worker and wait up to `within`
@@ -2108,6 +2141,11 @@ impl ImageHost {
 
     pub fn kind(&self) -> HostKind {
         self.0.kind
+    }
+
+    /// Whether this host takes CPU ray tracing jobs: a native worker, and the browser's own host.
+    pub fn traces(&self) -> bool {
+        self.0.traces
     }
 
     pub fn same_host(&self, other: &Self) -> bool {
@@ -2343,7 +2381,7 @@ impl ImageHost {
         if integrator == Integrator::Raytrace && !cfg!(feature = "raytrace-cpu") {
             return Err(JobError::new(ErrorCode::HostUnavailable, "CPU raytracing is not compiled in; enable raytrace-cpu"));
         }
-        if integrator == Integrator::Raytrace && self.kind() != HostKind::NativeWorker {
+        if integrator == Integrator::Raytrace && !self.traces() {
             return Err(JobError::new(ErrorCode::HostUnavailable, "CPU raytracing requires the native worker host"));
         }
         Ok(())
@@ -2373,7 +2411,7 @@ impl ImageHost {
             .map_err(|e| JobError::new(ErrorCode::Internal, e.to_string()))?,
             availability: if self.0.shared.stop.load(Ordering::Acquire) {
                 Availability::Unavailable { reason: "image host has stopped".into() }
-            } else if integrator == Integrator::Raytrace && self.kind() != HostKind::NativeWorker {
+            } else if integrator == Integrator::Raytrace && !self.traces() {
                 Availability::Unavailable { reason: "CPU raytracing requires the native worker host".into() }
             } else {
                 Availability::Available
@@ -2381,14 +2419,13 @@ impl ImageHost {
             profiles: [RenderMode::Preview, RenderMode::Final]
                 .into_iter()
                 .filter(|mode| {
-                    *mode == RenderMode::Preview
-                        || (integrator == Integrator::Raytrace && cfg!(feature = "raytrace-cpu") && self.kind() == HostKind::NativeWorker)
+                    *mode == RenderMode::Preview || (integrator == Integrator::Raytrace && cfg!(feature = "raytrace-cpu") && self.traces())
                 })
                 .map(|mode| RenderProfile {
                     mode,
                     operation: RenderOperation::Image,
                     formats: vec![RenderFormat::Png],
-                    features: if integrator == Integrator::Raytrace && cfg!(feature = "raytrace-cpu") && self.kind() == HostKind::NativeWorker {
+                    features: if integrator == Integrator::Raytrace && cfg!(feature = "raytrace-cpu") && self.traces() {
                         // Admission certifies the same physical producer and combinations
                         // for both image modes. Numerical quality remains authored intent.
                         vec![crate::RenderFeature::Pbr, crate::RenderFeature::Hdri, crate::RenderFeature::Refraction]
@@ -3419,6 +3456,7 @@ mod retained_request_tests {
             executor: None,
             shared: ImageHost::shared(super::super::NATIVE_CPU_POOL_BYTES),
             kind: HostKind::NativeWorker,
+            traces: true,
             running: Mutex::new(None),
             _worker: None,
         }))

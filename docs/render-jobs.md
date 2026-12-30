@@ -81,10 +81,12 @@ captured triangles; this worker policy adds no kernel calls to image execution.
 
 Each application installs one CPU host, shared by its documents. Native execution uses
 one worker and at most two queued inputs across documents; it runs without UI polling.
-The browser uses the same incremental task, pumped by UI frames, without threads.
+The browser uses the same incremental task, pumped by UI frames, without threads. A build with
+`raytrace-cpu` also ray traces there (`CpuHost::cooperative_tracing`): one worker, the Compact
+memory profile, and a share of every frame's time.
 Preparation, stable transparency sorting, clearing, pixel tests and downsampling check
 cancellation between small units. A step admits at most 16384 units; PNG encoding
-additionally yields after four rows. The UI pumps 1024 units per frame. These are work
+additionally yields after four rows. The UI pumps steps of 1024 units for up to 40 ms of a frame. These are work
 bounds, not hard real-time guarantees: allocation, codec compression and OS scheduling
 still have platform-dependent latency.
 
