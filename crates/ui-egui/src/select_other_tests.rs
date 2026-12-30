@@ -1958,6 +1958,45 @@ fn taps_gather_profiles_on_a_phone() {
     assert_eq!(tap(&mut h, at[1]), 1);
 }
 
+/// Circular Pattern in the circles' own sketch takes the circle a finger taps. In another sketch
+/// opened over them it cannot, and a tap and a hold both say whose circle it is.
+#[test]
+fn a_sketch_pattern_on_a_phone_takes_a_tapped_circle_or_names_its_sketch() {
+    for own in [true, false] {
+        let (mut h, at, _) = two_circles_on_a_phone();
+        let id = h.app.session.model.state().sketches[0].feature;
+        let name = h.app.session.doc.feature(id).unwrap().name.clone();
+        if own {
+            h.app.run("sketch.edit", json!({"sketch": id})).unwrap();
+        } else {
+            h.app.run("sketch.create", json!({"plane": "XY"})).unwrap();
+        }
+        h.call("ui.view", json!({"view": "top"}));
+        h.settle();
+        h.app.dialog = crate::dialogs::Dialog::for_command(&h.app, "sketch.pattern.circular");
+        h.app.dialog.as_mut().unwrap().active = 0;
+        h.frames(3);
+        let proj = crate::viewport::projection(&h.app, h.app.viewport.rect.unwrap());
+        let rim = proj.to_screen(cad_values::Vec3::new(12.0, -5.0, 0.0)).unwrap();
+        assert!(at.iter().all(|p| p.distance(rim) > 1.0));
+        let button = |pressed| egui::Event::PointerButton { pos: rim, button: egui::PointerButton::Primary, pressed, modifiers: Default::default() };
+        let touch = |phase| egui::Event::Touch { device_id: egui::TouchDeviceId(1), id: egui::TouchId(1), phase, pos: rim, force: None };
+        h.frame_with(vec![egui::Event::PointerMoved(rim), button(true), touch(egui::TouchPhase::Start)]);
+        h.frame_with(vec![button(false), egui::Event::PointerGone, touch(egui::TouchPhase::End)]);
+        h.frames(45);
+        let picked = h.app.dialog.as_ref().unwrap().inputs[0].items.len();
+        assert_eq!(picked, usize::from(own));
+        if !own {
+            let said = |h: &Harness| h.app.status.as_ref().is_some_and(|s| s.0.contains(&name) && s.0.contains("another sketch"));
+            assert!(said(&h), "{:?}", h.app.status);
+            h.app.status = None;
+            hold_still(&mut h, rim, false);
+            lift_hold(&mut h, rim, false);
+            assert!(said(&h), "{:?}", h.app.status);
+        }
+    }
+}
+
 /// Two overlapping circles seen from above, as on a phone, a point in each one's own part
 /// and a rectangle round both.
 fn two_circles_on_a_phone() -> (Harness, [egui::Pos2; 2], egui::Rect) {

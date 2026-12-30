@@ -3,24 +3,28 @@
     "ui.drag_to_select_area": "اسحب لتحديد منطقة",
     "ui.hold_then_drag_area": "اضغط مطولًا ثم اسحب لتحديد منطقة",
     "ui.nothing_to_select_here": "لا يوجد ما يمكن تحديده هنا",
+    "ui.pick_of_another_sketch": "هذا ينتمي إلى رسم آخر ({sketch}). أنهِ هذا الرسم وافتح ذاك.",
     "ui.sketch_origin_pick": "نقطة الأصل"
   },
   "en": {
     "ui.drag_to_select_area": "Drag to select an area",
     "ui.hold_then_drag_area": "Touch and hold, then drag to select an area",
     "ui.nothing_to_select_here": "Nothing to select here",
+    "ui.pick_of_another_sketch": "This belongs to another sketch ({sketch}). Finish this one and open that one.",
     "ui.sketch_origin_pick": "origin"
   },
   "he": {
     "ui.drag_to_select_area": "גררו כדי לבחור אזור",
     "ui.hold_then_drag_area": "לחצו לחיצה ארוכה ואז גררו כדי לבחור אזור",
     "ui.nothing_to_select_here": "אין כאן מה לבחור",
+    "ui.pick_of_another_sketch": "זה שייך לסקיצה אחרת ({sketch}). סיימו את הנוכחית ופתחו אותה.",
     "ui.sketch_origin_pick": "ראשית הצירים"
   },
   "ja": {
     "ui.drag_to_select_area": "ドラッグして範囲を選択",
     "ui.hold_then_drag_area": "長押ししてからドラッグすると範囲を選択できます",
     "ui.nothing_to_select_here": "ここには選択できるものがありません",
+    "ui.pick_of_another_sketch": "これは別のスケッチ（{sketch}）のものです。このスケッチを終了して、そちらを開いてください。",
     "ui.sketch_origin_pick": "原点"
   },
   "pt-BR": {
@@ -39,18 +43,21 @@
     "ui.drag_to_select_area": "Arraste para selecionar uma área",
     "ui.hold_then_drag_area": "Segure o dedo parado e depois arraste para selecionar uma área",
     "ui.nothing_to_select_here": "Nada para selecionar aqui",
+    "ui.pick_of_another_sketch": "Isto é de outro esboço ({sketch}). Conclua este e abra aquele.",
     "ui.sketch_origin_pick": "origem"
   },
   "vi": {
     "ui.drag_to_select_area": "Kéo để chọn một vùng",
     "ui.hold_then_drag_area": "Chạm và giữ, rồi kéo để chọn một vùng",
     "ui.nothing_to_select_here": "Không có gì để chọn ở đây",
+    "ui.pick_of_another_sketch": "Phần này thuộc bản phác thảo khác ({sketch}). Hãy hoàn tất bản này rồi mở bản đó.",
     "ui.sketch_origin_pick": "gốc tọa độ"
   },
   "zh": {
     "ui.drag_to_select_area": "拖动以选择区域",
     "ui.hold_then_drag_area": "长按后拖动以选择区域",
     "ui.nothing_to_select_here": "此处没有可选择的内容",
+    "ui.pick_of_another_sketch": "这属于另一个草图（{sketch}）。请完成当前草图，然后打开那个草图。",
     "ui.sketch_origin_pick": "原点"
   }
 }

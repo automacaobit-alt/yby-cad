@@ -966,8 +966,17 @@ fn open_with(app: &mut SolveApp, proj: &Proj, at: Pos2, held: Held) -> bool {
     let (rows, total) = rows_capped(app, proj, at, app.preferences.select_other_hidden);
     close(app);
     if rows.is_empty() {
+        let hits = crate::viewport::pick_all(app, proj, at);
         // On a phone the hold is also how an area is selected, which nothing else on screen says.
-        let text = if app.touch_device { tr!(app, "ui.hold_then_drag_area") } else { tr!(app, "ui.nothing_to_select_here") }.to_owned();
+        let text = if let Some(text) = crate::sketch_modify_ui::other_sketch_refusal(app, &hits) {
+            app.set_localized_status(text, false);
+            return false;
+        } else if app.touch_device {
+            tr!(app, "ui.hold_then_drag_area")
+        } else {
+            tr!(app, "ui.nothing_to_select_here")
+        }
+        .to_owned();
         app.set_localized_status(text, false);
         return false;
     }

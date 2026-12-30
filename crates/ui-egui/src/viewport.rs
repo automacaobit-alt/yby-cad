@@ -13632,6 +13632,8 @@ fn show_view(app: &mut SolveApp, ui: &mut egui::Ui) {
                     }
                 } else if body_row_click(app, add && allow_toggle) {
                     // A member or plate with a row in the list: the row is marked, or taken out.
+                } else if let Some(text) = crate::sketch_modify_ui::other_sketch_refusal(app, &hits) {
+                    app.set_localized_status(text, false);
                 } else if let Some(mut dialog) = app.dialog.take() {
                     // A pick field clicked into says what it is for when the click is not one (#10428).
                     if dialog.awaiting_pick {

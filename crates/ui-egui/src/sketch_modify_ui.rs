@@ -535,6 +535,25 @@ pub(crate) fn entities_candidate(d: &Dialog, session: &solidcraft_engine::Sessio
     d.inputs.first().filter(|input| input.multi)?.accepts(hit, Some(active), |_, _| false)
 }
 
+/// What to say of a pick in a sketch modify window that finds only geometry of other sketches,
+/// which the window cannot take: the sketch it belongs to. A sketch opened by mistake over the
+/// drawn one looks much the same, and the picks were dropped without a word.
+pub(crate) fn other_sketch_refusal(app: &crate::SolveApp, hits: &[Hit]) -> Option<String> {
+    let active = app.session.active_sketch?;
+    app.dialog.as_ref().filter(|d| matches!(d.kind, Kind::SketchModify(_)) && d.wants_picks())?;
+    let mut owner = None;
+    for hit in hits {
+        if let Hit::SketchCurve { sketch, .. } | Hit::SketchPoint { sketch, .. } | Hit::Profile { sketch, .. } = hit {
+            if *sketch == active {
+                return None;
+            }
+            owner = owner.or(Some(*sketch));
+        }
+    }
+    let name = app.session.doc.feature(owner?)?.name.clone();
+    Some(tr!("ui.pick_of_another_sketch", sketch = &name))
+}
+
 /// Whether a click on `hit` goes to the Entities list rather than the active input (see
 /// [`entities_candidate`]).
 pub(crate) fn picks_entity(d: &Dialog, session: &solidcraft_engine::Session, hit: &Hit) -> bool {
