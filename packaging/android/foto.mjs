@@ -1,9 +1,9 @@
 // Has the app in the emulator take a realistic photo, over the page's own `window.solidcraft`.
-//   node --experimental-websocket foto.mjs <local port of the WebView's debugging socket> <shown>
+//   node --experimental-websocket foto.mjs <local port of the WebView's debugging socket> <shown> <adb> <pictures folder>
 // Prints how long it took; fails when the photo does. `shown` runs once the photo's window is open.
 import { execSync } from "node:child_process";
 
-const [port, shown] = process.argv.slice(2);
+const [port, shown, adb, out] = process.argv.slice(2);
 const pages = await (await fetch(`http://127.0.0.1:${port}/json`)).json();
 const page = pages.find((p) => p.type === "page");
 const socket = new WebSocket(page.webSocketDebuggerUrl.replace(/\/\/[^/]*/, `//127.0.0.1:${port}`));
@@ -40,6 +40,27 @@ const kept = await run(`(() => {
 })()`);
 if (kept !== '["um segredo",false,null]') throw new Error(`the phone keeps secrets wrong: ${kept}`);
 console.log("secret kept and deleted");
+// The assistant's panel, and the window that asks for the key: typed in Android, read by the page.
+const phone = (line) => execSync(`"${adb}" ${line}`, { encoding: "utf8" });
+const picture = (name) => phone(`exec-out screencap -p > "${out}/${name}.png"`);
+await run(`window.solidcraft.request("ui.start", {command: "ui.assistant"})`);
+await sleep(3000);
+picture("ia");
+await run(`void setTimeout(() => { window.typed = prompt("Teste da chave"); }, 50)`);
+await sleep(3000);
+picture("ia-chave");
+phone("shell input text segredo");
+await sleep(2000);
+phone("shell uiautomator dump /sdcard/janela.xml");
+const button = phone("shell cat /sdcard/janela.xml").match(/text="OK"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"/i);
+if (!button) throw new Error("the window for the key has no OK button");
+const [left, top, right, bottom] = button.slice(1).map(Number);
+phone(`shell input tap ${(left + right) >> 1} ${(top + bottom) >> 1}`);
+await sleep(2000);
+const typed = await run("window.typed");
+if (typed !== "segredo") throw new Error(`the page read another key: ${typed}`);
+console.log("key typed in Android's window");
+await run(`window.solidcraft.request("ui.start", {command: "ui.assistant"})`);
 await execute("solid.box", { length: 15, width: 550, height: 720, body_name: "Lado", operation: "new" });
 await execute("solid.box", { length: 400, width: 15, height: 720, corner: [15, -15, 0], body_name: "Porta", operation: "new" });
 await run(`window.solidcraft.request("ui.start", {command: "appearance.photo"})`);

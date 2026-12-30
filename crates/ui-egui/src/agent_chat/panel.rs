@@ -4352,6 +4352,8 @@ mod tests {
             busy_other_tab: None,
             entity_index: Default::default(),
             follow_opened_tabs: true,
+            has_key: true,
+            touch: false,
         }
     }
 

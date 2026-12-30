@@ -12588,7 +12588,7 @@ impl backend::Secrets for WebKeys {
 
 const WEB_KEY: &str = "sk-ant-not-a-real-key-000";
 
-fn said(text: &str) -> (u16, Value) {
+fn reply_with(text: &str) -> (u16, Value) {
     (200, json!({"content": [{"type": "text", "text": text}], "stop_reason": "end_turn", "usage": {"input_tokens": 10, "output_tokens": 5}}))
 }
 
@@ -12649,7 +12649,7 @@ fn claude_in_a_browser_draws_and_answers() {
     let box_ = json!({"id": "solid.box", "params": {"length": 100, "width": 60, "height": 40}});
     let fake = FakeClaude::answering([
         calls(&[("a", "call_command", box_), ("b", "inspect_design", json!({})), ("c", "run_script", json!({"code": "1"}))]),
-        said("Done: a box."),
+        reply_with("Done: a box."),
     ]);
     let (mut app, ctx) = web_chat(&fake);
     web_frames(&mut app, &ctx);
@@ -12669,7 +12669,7 @@ fn claude_in_a_browser_draws_and_answers() {
 /// The key goes to Anthropic's address in its own header, and nowhere else.
 #[test]
 fn the_browser_key_goes_only_to_anthropic() {
-    let fake = FakeClaude::answering([said("Hello.")]);
+    let fake = FakeClaude::answering([reply_with("Hello.")]);
     let (mut app, ctx) = web_chat(&fake);
     web_frames(&mut app, &ctx);
     {
@@ -12695,7 +12695,7 @@ fn the_browser_key_goes_only_to_anthropic() {
 #[test]
 fn claude_in_a_browser_asks_before_files() {
     let save = json!({"id": "file.save_as", "params": {"path": "/tmp/part.sc"}});
-    let fake = FakeClaude::answering([calls(&[("a", "call_command", save)]), said("Not saved.")]);
+    let fake = FakeClaude::answering([calls(&[("a", "call_command", save)]), reply_with("Not saved.")]);
     let (mut app, ctx) = web_chat(&fake);
     web_frames(&mut app, &ctx);
     let id = app.agent_chat.items.iter().find_map(|i| if let Item::Approval { id, answer: None, .. } = i { Some(*id) } else { None });
@@ -12726,7 +12726,7 @@ fn stopping_claude_in_a_browser_keeps_the_conversation_whole() {
     assert_eq!(answered, ["a", "b"]);
     cancel(&mut app);
     web_frames(&mut app, &ctx);
-    fake.answers.lock().unwrap().push_back(said("Hello."));
+    fake.answers.lock().unwrap().push_back(reply_with("Hello."));
     start_turn(&mut app, "hello".into(), false, None, Vec::new());
     web_frames(&mut app, &ctx);
     assert!(!fake.body(2).to_string().contains("never mind"));
@@ -12743,7 +12743,7 @@ fn claude_in_a_browser_tells_why_there_is_no_answer() {
     assert_eq!(fake.requests(), 1);
     assert!(app.agent_chat.items.iter().any(|i| matches!(i, Item::Notice { text, error: true } if text.contains("invalid x-api-key"))));
 
-    let fake = FakeClaude::answering([(200, json!({"content": [], "stop_reason": "refusal"})), said("Hello.")]);
+    let fake = FakeClaude::answering([(200, json!({"content": [], "stop_reason": "refusal"})), reply_with("Hello.")]);
     let (mut app, ctx) = web_chat(&fake);
     web_frames(&mut app, &ctx);
     start_turn(&mut app, "hello".into(), false, None, Vec::new());
@@ -12757,7 +12757,7 @@ fn claude_in_a_browser_tells_why_there_is_no_answer() {
 fn claude_in_a_browser_sees_the_design() {
     let mut png = Vec::new();
     image::DynamicImage::new_rgb8(4, 4).write_to(&mut std::io::Cursor::new(&mut png), image::ImageFormat::Png).unwrap();
-    let fake = FakeClaude::answering([calls(&[("a", "screenshot", json!({"path": "/tmp/x.png", "width": 4000}))]), said("I see it.")]);
+    let fake = FakeClaude::answering([calls(&[("a", "screenshot", json!({"path": "/tmp/x.png", "width": 4000}))]), reply_with("I see it.")]);
     let (tx, rx) = channel();
     let mut client = web_client::WebClient::new(fake.http(), WEB_KEY.into(), tx, Box::new(|| {}));
     client.prompt(&[PromptPart::Text("look".into())]);
@@ -12788,7 +12788,7 @@ fn claude_in_a_browser_sees_the_design() {
 /// The browser's panel draws in each of its states, and offers the key first.
 #[test]
 fn the_browser_panel_draws() {
-    let fake = FakeClaude::answering([said("**Hello.**")]);
+    let fake = FakeClaude::answering([reply_with("**Hello.**")]);
     let (mut app, ctx) = web_chat(&fake);
     let mut draw = |app: &mut SolveApp, has_key: bool| {
         let mut view = panel::PanelView::of(app, &ctx);

@@ -62,7 +62,7 @@ sleep 3; "$adb" shell input keycombination 113 47; sleep 8; photo salvo-de-novo;
 "$adb" shell am start -W -n br.com.ybycad/.MainActivity --ez teste true; sleep 45
 "$adb" forward tcp:9333 "localabstract:webview_devtools_remote_$("$adb" shell pidof br.com.ybycad | tr -d '\r')"
 photographed=0
-node --experimental-websocket "$(dirname "$0")/foto.mjs" 9333 "'$adb' exec-out screencap -p > '$out/foto-janela.png'" 2>&1 | tee "$out/foto.txt" || photographed=1
+node --experimental-websocket "$(dirname "$0")/foto.mjs" 9333 "'$adb' exec-out screencap -p > '$out/foto-janela.png'" "$adb" "$out" 2>&1 | tee "$out/foto.txt" || photographed=1
 photo foto
 "$adb" shell dumpsys meminfo br.com.ybycad > "$out/memoria.txt" || true
 "$adb" shell dumpsys package com.google.android.webview | grep -m1 versionName | tee "$out/webview.txt" || true
