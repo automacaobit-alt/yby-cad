@@ -272,6 +272,8 @@ macro_rules! unpaged_preferences {
             view_window_setups: BTreeMap<String, serde_json::Value> = BTreeMap::new();
             /// The YBY CAD screen these settings already received (`yby::SCREEN`); 0: none yet.
             yby_screen: u32 = 0;
+            /// The same for a phone's or a tablet's own additions (`yby::TOUCH_SCREEN`).
+            yby_touch_screen: u32 = 0;
         }
     };
 }

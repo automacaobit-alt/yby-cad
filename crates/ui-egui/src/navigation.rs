@@ -1131,7 +1131,7 @@ fn handle_input(app: &mut SolveApp, ui: &mut egui::Ui, rect: Rect, resp: &egui::
     let sources = TouchSources {
         ignore: &ignore,
         promote: &app.viewport.fingers.promote_now,
-        holding: crate::select_other::holding(app) || app.viewport.touch.working,
+        holding: crate::select_other::holding(app) || crate::select_other::area_ready(app) || app.viewport.touch.working,
     };
     // Keep the pivot through lift, before the contact tracker resets its twist.
     let touch_twisting = app.preferences.touch_twist_turns && app.viewport.touch.owned && app.viewport.touch.twist.turning;

@@ -26,6 +26,7 @@ pub(crate) const SHEET_ZOOM: &str = "sheet_zoom";
 pub(crate) const LINE_WIDTH: &str = "line_width";
 pub(crate) const SELECTION_MODE: &str = "selection_mode";
 pub(crate) const ISOLATE: &str = "isolate";
+pub(crate) use crate::navigation_slots::SELECT_AREA;
 
 /// An Isolate is in effect, so the Isolate slot is on and a click brings the rest back (#8120).
 pub(crate) fn isolating(app: &SolveApp) -> bool {
@@ -79,6 +80,11 @@ pub(crate) fn live_preferences(app: &SolveApp) -> std::borrow::Cow<'_, Navigatio
     std::borrow::Cow::Owned(prefs)
 }
 
+/// Whether the page has selection boxes to draw: Render picks through its own filter.
+pub(crate) fn boxes_select(app: &SolveApp) -> bool {
+    !crate::render_workspace::active(app)
+}
+
 /// A sketch is always drawn orthographic, so the projection controls stay inert until it ends (#2144).
 pub(crate) fn projection_locked(app: &SolveApp) -> bool {
     crate::sketch_view::active_sketch(app).is_some()
@@ -130,6 +136,7 @@ fn slot_action(app: &SolveApp, state: &ViewState, slot: &Slot) -> Option<Action>
         "look_at" => navigation(NavigationAction::LookAtSelection),
         "projection" => navigation(NavigationAction::SetProjection { perspective: !state.perspective }),
         LINE_WIDTH => navigation(NavigationAction::ToggleLineWidth),
+        SELECT_AREA => navigation(NavigationAction::ToggleSelectArea),
         ISOLATE => command(if pressed { "browser.unisolate" } else { "browser.isolate" }, json!({})),
         _ => {
             let id = slot.command?;
@@ -194,6 +201,8 @@ struct ViewState {
     view_angles: bool,
     agent_cursor: bool,
     chat: Option<bool>,
+    select_area: bool,
+    boxes_select: bool,
     isolating: bool,
     can_isolate: bool,
     isolate_others: solidcraft_engine::schema::view_navigation::IsolateShow,
@@ -209,6 +218,7 @@ impl ViewState {
             "zoom" => self.nav == Some(NavMode::Zoom),
             "spin" => self.spin,
             "projection" => self.perspective,
+            SELECT_AREA => self.select_area,
             "grid" => self.grid,
             "ground_shadow" => self.shadow != "off",
             "ambient_occlusion" => self.ambient_occlusion,
@@ -247,6 +257,8 @@ impl ViewState {
             view_angles: prefs.show_view_angles,
             agent_cursor: app.ui.agent_cursor.show,
             chat: crate::agent_chat::shown(app).then_some(app.agent_chat.open),
+            select_area: crate::select_other::area_ready(app),
+            boxes_select: boxes_select(app),
             isolating: isolating(app),
             can_isolate: prefs.navigation_bar.slots.iter().any(|id| id == ISOLATE) && can_isolate(app),
             isolate_others: prefs.isolate_others,
@@ -292,6 +304,7 @@ impl ViewNavigation {
             if !shows(slot, state.caps, state.own_pick)
                 || (slot.id == SHEET_ZOOM && state.sheet_percent.is_none())
                 || (slot.id == LINE_WIDTH && state.sheet_percent.is_none())
+                || (slot.id == SELECT_AREA && !state.boxes_select)
             {
                 continue;
             }
@@ -352,6 +365,7 @@ fn run(app: &mut SolveApp, target: &ActionRef) {
             NavigationAction::LookAtSelection => crate::viewport::look_at_selection(app),
             NavigationAction::SetProjection { perspective } => set_projection(app, *perspective),
             NavigationAction::ToggleLineWidth => drawing_sheet_page::toggle_line_width(app),
+            NavigationAction::ToggleSelectArea => crate::select_other::toggle_area(app),
             NavigationAction::SheetFit => drawing_sheet_page::fit(app),
             NavigationAction::SheetActualSize => drawing_sheet_page::set_navigation_zoom(app, 1.0),
             NavigationAction::ResetBar => {

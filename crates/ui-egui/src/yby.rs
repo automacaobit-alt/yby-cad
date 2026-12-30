@@ -62,6 +62,9 @@ const FIRST_MODIFY: [&str; 5] = ["solid.fillet", "solid.chamfer", "solid.shell",
 /// turn, move and zoom the view.
 const VIEW_BUTTONS: [&str; 4] = ["fit", "home", "separator", "visual_style"];
 
+/// The version of what a phone or a tablet adds to the starting screen. Raise it to add more, once.
+const TOUCH_SCREEN: u32 = 1;
+
 /// How much larger than SolidCraft's the controls and texts are, for a finger or a pen.
 const SCALE: f32 = 1.15;
 
@@ -110,12 +113,27 @@ pub fn start(app: &mut SolveApp) {
 /// view, unless the person chose otherwise. Call it after [`start`].
 pub fn start_touch(app: &mut SolveApp) {
     app.touch_device = true;
+    if app.preferences.yby_touch_screen < TOUCH_SCREEN {
+        app.preferences.yby_touch_screen = TOUCH_SCREEN;
+        add_select_area(app);
+    }
     if app.preferences.touchscreen_navigation_set_by_user {
         return;
     }
     app.preferences.touchscreen_navigation = true;
     // Not a change the person made.
     app.touch_nav_seen = Some(true);
+}
+
+/// Select Area first on the bar under the model: a finger's plain drag turns the view, so a
+/// selection box needs a button. A person's full bar is left as it is.
+fn add_select_area(app: &mut SolveApp) {
+    use crate::navigation_slots::SELECT_AREA;
+    let slots = &mut app.preferences.navigation_bar.slots;
+    if slots.iter().any(|id| id == SELECT_AREA) || slots.len() + 2 > crate::navigation_bar::MAX_SLOTS {
+        return;
+    }
+    slots.splice(0..0, [SELECT_AREA.to_string(), "separator".to_string()]);
 }
 
 /// `keys`, a shortcut named beside a button: nothing on a phone or a tablet, which has no keyboard.
@@ -202,6 +220,22 @@ mod tests {
         h.app.preferences.touchscreen_navigation_set_by_user = true;
         start_touch(&mut h.app);
         assert!(!h.app.preferences.touchscreen_navigation, "their choice stays");
+    }
+
+    #[test]
+    fn a_touch_device_gets_the_select_area_button_once() {
+        let slots = |h: &Harness| h.app.preferences.navigation_bar.slots.clone();
+        let mut h = Harness::new();
+        start(&mut h.app);
+        assert_eq!(slots(&h), VIEW_BUTTONS, "a PC's bar has no need of it");
+        start_touch(&mut h.app);
+        assert_eq!(slots(&h), ["select_area", "separator", "fit", "home", "separator", "visual_style"]);
+        h.app.preferences.navigation_bar.slots.remove(0);
+        let saved = h.app.prefs();
+        let mut next = Harness::new();
+        next.app.load_prefs(&saved);
+        start_touch(&mut next.app);
+        assert!(!slots(&next).iter().any(|id| id == "select_area"), "taken off by the person, it stays off");
     }
 
     #[test]

@@ -73,6 +73,10 @@ pub(crate) fn value(ui: &crate::UiState, slot: &Slot) -> u8 {
 /// The drag scope slot: what a left drag on a part moves (`crate::drag_scope`).
 pub(crate) const DRAG_SCOPE: &str = "drag_scope";
 
+/// The Select Area slot: the next drag, a finger's too, draws a selection box
+/// (`crate::select_other::area_ready`).
+pub(crate) const SELECT_AREA: &str = "select_area";
+
 /// The zoom slot's command: the drag-zoom tool, which a key held down also starts.
 pub(crate) const ZOOM_TOOL: &str = "view.tool.zoom";
 
@@ -101,6 +105,8 @@ pub(crate) const CATALOGUE: &[Slot] = &[
     // paper width and true-size width. Hidden off a sheet.
     slot!("line_width", Toggle, "line", None),
     slot!("selection_mode", Menu, "select_faces_edges", Some("select.mode"), orbit: false, pick: true, icons: &SELECTION_MODE_ICONS),
+    // Never on a new bar; YBY CAD puts it on a phone's or a tablet's (`crate::yby`).
+    slot!("select_area", Toggle, "select_area", None, orbit: false, pick: true),
     slot!("drag_scope", Menu, "drag_assembly", Some("assembly.drag_scope"), orbit: false, pick: true, icons: &DRAG_SCOPE_ICONS),
     slot!("visual_style", Menu, "style_shaded_edges", Some("view.visual_style"), orbit: true, pick: true, icons: &VISUAL_STYLE_ICONS),
     slot!("projection", Toggle, "perspective", None, orbit: true, pick: false),

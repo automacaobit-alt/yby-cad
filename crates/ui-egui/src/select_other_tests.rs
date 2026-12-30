@@ -2174,3 +2174,114 @@ fn lost_frame_chip_events_cannot_reserve_or_apply_a_filter() {
         }
     }
 }
+
+/// A finger pressed at `from`, moved at once (no hold) to `to` and lifted there.
+fn finger_drag(h: &mut Harness, from: egui::Pos2, to: egui::Pos2) -> bool {
+    let button = |pos, pressed| egui::Event::PointerButton { pos, button: egui::PointerButton::Primary, pressed, modifiers: Default::default() };
+    let touch = |phase, pos| egui::Event::Touch { device_id: egui::TouchDeviceId(1), id: egui::TouchId(1), phase, pos, force: None };
+    h.frame_with(vec![egui::Event::PointerMoved(from), button(from, true), touch(egui::TouchPhase::Start, from)]);
+    let mut boxed = false;
+    for k in 1..=8 {
+        let at = from + (to - from) * (k as f32 / 8.0);
+        h.frame_with(vec![egui::Event::PointerMoved(at), touch(egui::TouchPhase::Move, at)]);
+        boxed |= h.app.viewport.boxsel.is_some();
+    }
+    lift_hold(h, to, false);
+    boxed
+}
+
+/// The Select Area button: a finger's drag draws a selection box at once, one for each press of
+/// the button; the next drag turns the view again.
+#[test]
+fn select_area_gives_one_finger_drag_to_a_selection_box() {
+    let (mut h, _, _) = two_lines_apart();
+    h.app.preferences.touchscreen_navigation = true;
+    let (from, to) = around_both_lines(&mut h);
+    super::toggle_area(&mut h.app);
+    h.frames(2);
+    let cam = h.app.cam;
+    assert!(finger_drag(&mut h, from, to), "a selection box showed");
+    assert_eq!(h.app.cam, cam, "the view did not turn");
+    assert_eq!(sorted(curves(&h)), ["l1", "l2"]);
+    assert!(!super::area_ready(&h.app), "one box for each press");
+    assert!(!finger_drag(&mut h, from, to), "the next drag is the view's");
+    assert_ne!(h.app.cam, cam);
+}
+
+/// With Select Area on, a tap still picks what is under it, and the button stays on for the box.
+#[test]
+fn a_tap_with_select_area_on_still_picks() {
+    let (mut h, at, _) = two_lines_apart();
+    h.app.preferences.touchscreen_navigation = true;
+    super::toggle_area(&mut h.app);
+    let p = pos(&at);
+    let button = egui::Event::PointerButton { pos: p, button: egui::PointerButton::Primary, pressed: true, modifiers: Default::default() };
+    let touch = egui::Event::Touch { device_id: egui::TouchDeviceId(1), id: egui::TouchId(1), phase: egui::TouchPhase::Start, pos: p, force: None };
+    h.frame_with(vec![egui::Event::PointerMoved(p), button, touch]);
+    h.frames(2);
+    lift_hold(&mut h, p, false);
+    assert!(!super::is_open(&h.app));
+    assert_eq!(curves(&h), ["l1"]);
+    assert!(super::area_ready(&h.app));
+}
+
+/// Select Area over a profile selects it instead of pulling it, in Creative Mode too, and the
+/// button's own command turns it on and off and ends a running tool.
+#[test]
+fn select_area_takes_profiles_and_never_pulls_them() {
+    let mut h = Harness::new();
+    h.app.preferences.creative_mode = true;
+    h.app.preferences.touchscreen_navigation = true;
+    h.app.preferences.navigation_bar.slots = vec!["select_area".into()];
+    h.app.run("sketch.create", json!({"plane": "XY"})).unwrap();
+    h.app.run("sketch.circle.center", json!({"center": [0, 0], "radius": 20})).unwrap();
+    h.app.start("sketch.line");
+    h.frames(2);
+    h.step(&json!({"click": {"handle": "nav:slot:select_area"}})).unwrap();
+    assert!(super::area_ready(&h.app) && h.app.tool.is_none(), "the tool ended");
+    h.step(&json!({"click": {"handle": "nav:slot:select_area"}})).unwrap();
+    assert!(!super::area_ready(&h.app), "a second press turns it off");
+    h.app.run("sketch.finish", json!({})).unwrap();
+    h.app.run("select.clear", json!({})).unwrap();
+    h.settle();
+    super::toggle_area(&mut h.app);
+    let proj = crate::viewport::projection(&h.app, h.app.viewport.rect.unwrap());
+    let at = |x: f64, y: f64| proj.to_screen(Vec3::new(x, y, 0.0)).unwrap();
+    // From inside the circle to the left, across its edge: a crossing box.
+    let from = at(0.0, 0.0);
+    let left = [at(-20.0, -20.0), at(-20.0, 20.0), at(20.0, -20.0), at(20.0, 20.0)].iter().map(|p| p.x).fold(f32::MAX, f32::min);
+    let to = egui::pos2(left - 20.0, from.y + 30.0);
+    assert!(finger_drag(&mut h, from, to));
+    assert!(h.app.dialog.is_none(), "nothing was pulled");
+    assert!(matches!(h.app.session.selection.as_slice(), [Sel::Profile { .. }]), "{:?}", h.app.session.selection);
+}
+
+/// A pattern that waits for bodies says why a sketch held or boxed is not taken; empty space says
+/// there is nothing there, in the person's language.
+#[test]
+fn a_pattern_explains_a_sketch_that_is_held_or_boxed() {
+    let _portuguese = solidcraft_ui_text::scope("pt-BR");
+    let mut h = Harness::new();
+    h.app.preferences.language = "pt-BR".into();
+    h.app.preferences.touchscreen_navigation = true;
+    h.app.run("sketch.create", json!({"plane": "XY"})).unwrap();
+    h.app.run("sketch.circle.center", json!({"center": [20, 0], "radius": 5})).unwrap();
+    h.app.run("sketch.finish", json!({})).unwrap();
+    h.app.run("select.clear", json!({})).unwrap();
+    h.app.start("solid.pattern.circular");
+    h.settle();
+    let status = |h: &Harness| h.app.status.as_ref().map(|s| s.0.clone()).unwrap_or_default();
+    let proj = crate::viewport::projection(&h.app, h.app.viewport.rect.unwrap());
+    let at = |x: f64, y: f64| proj.to_screen(Vec3::new(x, y, 0.0)).unwrap();
+    h.app.status = None;
+    super::open(&mut h.app, at(20.0, 0.0), Default::default());
+    assert!(status(&h).starts_with("Escolha corpos ou recursos"), "{:?}", status(&h));
+    assert!(h.app.dialog.as_ref().is_some_and(|d| d.error.is_some()));
+    h.app.status = None;
+    super::toggle_area(&mut h.app);
+    let circle = egui::Rect::from_points(&[at(15.0, 0.0), at(25.0, 0.0), at(20.0, 5.0), at(20.0, -5.0)]).expand(12.0);
+    assert!(finger_drag(&mut h, circle.left_top(), circle.right_bottom()));
+    assert!(status(&h).starts_with("Escolha corpos ou recursos"), "{:?}", status(&h));
+    super::open(&mut h.app, at(-300.0, -300.0), Default::default());
+    assert_eq!(status(&h), "Nada para selecionar aqui");
+}

@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <title>Select area</title>
+  <path d="M8 19L8 9L18 9M27 9L37 9M46 9L56 9L56 19M8 28L8 38M8 47L8 55L18 55" fill="none" stroke="currentColor" stroke-width="4.6" stroke-linejoin="round" stroke-linecap="round"/>
+  <path d="M30 25L30 54L37 47.5L41.5 57.5L47 55L42.5 45L52 45Z" fill="currentColor" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
+</svg>

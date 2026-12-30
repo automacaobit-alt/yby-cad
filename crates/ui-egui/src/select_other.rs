@@ -26,6 +26,9 @@
 //!   is down: moved on after the hold, it draws a selection box from where it was held instead.
 //!   A pen does this in a tool too, where its plain drags draw; lifted still there, it clicks
 //!   for the tool, since the list doesn't open over a tool.
+//! - The navigation bar's Select Area button gives the next drag to a selection box without the
+//!   hold, a finger's too ([`area_ready`]). A tap still clicks, two fingers still move the view,
+//!   and the button goes off once a box was drawn.
 //!
 //! The control channel's `ui.selectOther` opens, describes and picks from the list.
 
@@ -271,6 +274,10 @@ pub struct State {
     armed: Option<(Pos2, Held, By, HoldContext)>,
     /// The armed press moved on: the viewport draws a selection box from it.
     area: bool,
+    /// Select Area is on: the next press that moves draws a selection box, with no hold first.
+    area_button: bool,
+    /// The armed press came from Select Area, not from a hold: lifted still, it is a click.
+    area_press: bool,
     /// Keep the filter available through the release frame, after `area` is cleared.
     area_chips: bool,
     chip_rects: Vec<(AreaFilter, Rect)>,
@@ -966,7 +973,15 @@ fn open_with(app: &mut SolveApp, proj: &Proj, at: Pos2, held: Held) -> bool {
     let (rows, total) = rows_capped(app, proj, at, app.preferences.select_other_hidden);
     close(app);
     if rows.is_empty() {
-        app.set_status("Nothing to select here", false);
+        // A pattern that waits for bodies says why a sketch is not one, and what to do instead.
+        let sketch = crate::viewport::pick(app, proj, at).iter().find_map(|hit| match hit {
+            Hit::SketchCurve { sketch, .. } | Hit::SketchPoint { sketch, .. } | Hit::Profile { sketch, .. } => Some(*sketch),
+            _ => None,
+        });
+        if !sketch.is_some_and(|sketch| crate::dialogs::refuse_sketch_aloud(app, sketch)) {
+            let nothing = tr!(app, "ui.select_other.nothing").to_owned();
+            app.set_localized_status(nothing, false);
+        }
         return false;
     }
     app.viewport.select_other.popup = Some(Popup {
@@ -1211,7 +1226,7 @@ pub fn track_hold(
     hover: Option<Pos2>,
     navigating: bool,
 ) -> (bool, bool) {
-    let consumed = app.viewport.select_other.held;
+    let mut consumed = app.viewport.select_other.held;
     let now = ctx.input(|i| i.time);
     // Only a pen holds in a tool: there a finger without a pen is the tool's pointer, and with one
     // it moves the view.
@@ -1228,7 +1243,13 @@ pub fn track_hold(
         let by = By::of(app, ctx);
         if free(app, by) {
             let held = Held::from_modifiers(ctx.input(|i| i.modifiers));
-            app.viewport.select_other.hold = hover.map(|p| (p, now, held, by));
+            if let Some(p) = hover.filter(|_| area_ready(app)) {
+                let context = HoldContext::of(app);
+                let s = &mut app.viewport.select_other;
+                (s.hold, s.armed, s.area_press, s.held) = (None, Some((p, held, by, context)), true, true);
+            } else {
+                app.viewport.select_other.hold = hover.map(|p| (p, now, held, by));
+            }
         }
     }
     let mut opened = false;
@@ -1273,7 +1294,16 @@ pub fn track_hold(
             }
             area |= moved;
             app.viewport.select_other.area = area;
-            if !down && !area && app.tool.is_some() {
+            if !down && app.viewport.select_other.area_press {
+                if area {
+                    // One box for each press of the button: the next drag turns the view again.
+                    app.viewport.select_other.area_button = false;
+                } else {
+                    // Lifted where it was pressed: the viewport's own click.
+                    consumed = false;
+                    app.viewport.select_other.held = false;
+                }
+            } else if !down && !area && app.tool.is_some() {
                 // The list doesn't open over a running tool: the lift is the tool's click, as a
                 // tap there would be.
                 crate::tools::on_click(app, proj, p0, held.shift);
@@ -1284,7 +1314,7 @@ pub fn track_hold(
     }
     if !down {
         let s = &mut app.viewport.select_other;
-        (s.held, s.armed, s.area, s.held_spline_point) = (false, None, false, false);
+        (s.held, s.armed, s.area, s.area_press, s.held_spline_point) = (false, None, false, false, false);
     }
     (consumed || opened || app.viewport.select_other.held, area)
 }
@@ -1292,6 +1322,35 @@ pub fn track_hold(
 /// An armed hold owns one pointer's motion; a second finger can still start navigation.
 pub(crate) fn holding(app: &SolveApp) -> bool {
     app.viewport.select_other.armed.is_some() || app.viewport.select_other.held_spline_point
+}
+
+/// Select Area is on and a drag can draw its box now: no tool runs, and an open window takes picks.
+pub(crate) fn area_ready(app: &SolveApp) -> bool {
+    app.viewport.select_other.area_button
+        && app.tool.is_none()
+        && app.dialog.as_ref().is_none_or(|d| d.wants_picks())
+        && !crate::render_workspace::active(app)
+}
+
+/// Press the Select Area button: on, it ends a running tool and a lit navigation mode, which
+/// would take the drag, and says how to draw the box.
+pub(crate) fn toggle_area(app: &mut SolveApp) {
+    if area_ready(app) {
+        app.viewport.select_other.area_button = false;
+        return;
+    }
+    // A chain of lines ends first, then its tool.
+    for _ in 0..2 {
+        if app.tool.is_some() {
+            crate::tools::finish(app);
+        }
+    }
+    app.viewport.nav = None;
+    close(app);
+    app.viewport.select_other.area_button = true;
+    let hint = if area_ready(app) { tr!(app, "ui.select_area.hint") } else { tr!(app, "ui.select_area.no_picks") }.to_owned();
+    app.viewport.select_other.area_button = area_ready(app);
+    app.set_localized_status(hint, false);
 }
 
 /// The popup belongs to the focused modeling view. Other views have their own canvas feedback.

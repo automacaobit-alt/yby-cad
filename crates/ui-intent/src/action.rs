@@ -59,6 +59,7 @@ pub enum NavigationAction {
     LookAtSelection,
     SetProjection { perspective: bool },
     ToggleLineWidth,
+    ToggleSelectArea,
     SheetActualSize,
     SheetFit,
     ResetBar,
