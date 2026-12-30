@@ -17,6 +17,7 @@ mod progressive_checkpoints {
             executor: None,
             shared: CpuHost::shared(MEMORY_LIMIT),
             kind: HostKind::NativeWorker,
+            traces: true,
             running: Mutex::new(None),
             _worker: None,
         }));
@@ -931,6 +932,7 @@ fn environment_payload_is_owned_by_admitted_work_not_retained_status() {
             executor: Some(Arc::new(ResourceExecutor)),
             shared: ImageHost::shared(MEMORY_LIMIT),
             kind: HostKind::Cooperative,
+            traces: false,
             running: Mutex::new(None),
             #[cfg(not(target_arch = "wasm32"))]
             _worker: None,
@@ -977,6 +979,7 @@ fn texture_payload_is_owned_by_admitted_work_not_retained_status() {
             executor: Some(Arc::new(ResourceExecutor)),
             shared: ImageHost::shared(MEMORY_LIMIT),
             kind: HostKind::Cooperative,
+            traces: false,
             running: Mutex::new(None),
             #[cfg(not(target_arch = "wasm32"))]
             _worker: None,
@@ -1090,6 +1093,7 @@ fn registered_large_pool_is_explicit_finite_and_accounted() {
         executor: Some(Arc::new(Envelope(limit))),
         shared: ImageHost::shared_with_memory(limit, Some(memory)),
         kind: HostKind::NativeWorker,
+        traces: true,
         running: Mutex::new(None),
         _worker: None,
     }));
@@ -1583,6 +1587,7 @@ mod cpu_output_masters {
             executor: None,
             shared: CpuHost::shared(MEMORY_LIMIT),
             kind: HostKind::NativeWorker,
+            traces: true,
             running: Mutex::new(None),
             _worker: None,
         }))
@@ -1707,6 +1712,7 @@ mod cpu_adaptive_checkpoints {
             executor: None,
             shared: CpuHost::shared(MEMORY_LIMIT),
             kind: HostKind::NativeWorker,
+            traces: true,
             running: Mutex::new(None),
             _worker: None,
         }));
@@ -1821,6 +1827,7 @@ fn celestial_cancelled_capture_retains_only_exact_boxes_and_fixed_header_until_l
         executor: None,
         shared: CpuHost::shared(MEMORY_LIMIT),
         kind: HostKind::NativeWorker,
+        traces: true,
         running: Mutex::new(None),
         _worker: None,
     }));
@@ -1875,6 +1882,7 @@ mod prepared_optical_submission {
             executor: None,
             shared: CpuHost::shared(limit),
             kind: HostKind::NativeWorker,
+            traces: true,
             running: Mutex::new(None),
             _worker: None,
         }))
@@ -2294,6 +2302,7 @@ mod capture_credit {
             executor: Some(Arc::new(MetadataExecutor(changed))),
             shared: ImageHost::shared(limit),
             kind: HostKind::Cooperative,
+            traces: false,
             running: Mutex::new(None),
             #[cfg(not(target_arch = "wasm32"))]
             _worker: None,
@@ -2342,6 +2351,7 @@ mod capture_credit {
             executor: None,
             shared: ImageHost::shared(limit),
             kind: HostKind::NativeWorker,
+            traces: true,
             running: Mutex::new(None),
             _worker: None,
         }))
@@ -2651,6 +2661,7 @@ fn actual_cpu_texture_worker_releases_sources_after_completion_or_cancel_while_s
             executor: None,
             shared: CpuHost::shared(MEMORY_LIMIT),
             kind: HostKind::NativeWorker,
+            traces: true,
             running: Mutex::new(None),
             _worker: None,
         }));
@@ -3109,6 +3120,7 @@ mod native_memory_admission {
             executor: registered.then(|| Arc::new(CpuExecutor) as Arc<dyn ImageExecutor>),
             shared: ImageHost::shared_with_memory(limit, Some(memory.clone())),
             kind: HostKind::NativeWorker,
+            traces: true,
             running: Mutex::new(None),
             _worker: None,
         }))
