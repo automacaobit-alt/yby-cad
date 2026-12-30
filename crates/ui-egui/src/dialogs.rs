@@ -5402,7 +5402,7 @@ const SKETCH_NOT_OBJECT: &str =
 pub(crate) fn refuse_sketch_aloud(app: &mut SolveApp, sketch: u64) -> bool {
     let refused = app.dialog.as_mut().is_some_and(|d| d.refuse_sketch(&app.session, sketch));
     if refused {
-        app.set_status(SKETCH_NOT_OBJECT, false);
+        app.set_localized_status(solidcraft_ui_text::tr_label(SKETCH_NOT_OBJECT).to_owned(), false);
     }
     refused
 }
