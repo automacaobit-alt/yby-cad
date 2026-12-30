@@ -28,6 +28,10 @@ const TABS_SHARE: f32 = 0.4;
 /// The room of the arrow that says there is more below.
 const MORE_BELOW: f32 = 12.0;
 
+/// There is no scroll bar, so a drag scrolls with a mouse too: a pen can pass for one.
+const DRAGGED: egui::scroll_area::ScrollSource =
+    egui::scroll_area::ScrollSource { scroll_bar: false, drag: egui::scroll_area::DragScroll::Always, mouse_wheel: true };
+
 /// Where a group's parts go in the column.
 struct Stack {
     heading: Rect,
@@ -146,6 +150,7 @@ pub fn show_column(ui: &mut egui::Ui, row: &Row, rect: Rect) -> Out {
             .auto_shrink([false, false])
             .min_scrolled_height(0.0)
             .scroll_bar_visibility(egui::scroll_area::ScrollBarVisibility::AlwaysHidden)
+            .scroll_source(DRAGGED)
             .show(ui, |ui| {
                 let (all, _) = ui.allocate_exact_size(vec2(width, total), Sense::hover());
                 let by = all.min.to_vec2();
@@ -216,6 +221,7 @@ pub fn tabs_column(ui: &mut egui::Ui, data: &Tabs, rect: Rect) -> (TabsOut, f32)
             .auto_shrink([false, false])
             .min_scrolled_height(0.0)
             .scroll_bar_visibility(egui::scroll_area::ScrollBarVisibility::AlwaysHidden)
+            .scroll_source(DRAGGED)
             .show(ui, |ui| {
                 let (all, _) = ui.allocate_exact_size(vec2(list.width(), total), Sense::hover());
                 for (index, tab) in data.tabs.iter().enumerate() {
