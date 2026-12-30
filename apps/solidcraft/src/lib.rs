@@ -1447,6 +1447,9 @@ fn services(cc: &eframe::CreationContext<'_>, native_window: Option<&winit::wind
         download_design: None,
         easyprint_upload: Some(std::sync::Arc::new(easyprint_upload)),
         browser_files: None,
+        // The desktop starts agents and uses `agent_http`; its keys are typed in Preferences.
+        agent_fetch: None,
+        ask_secret: None,
         agent_http: Some(std::sync::Arc::new(agent_http)),
         agent_http_stream: Some(std::sync::Arc::new(agent_http_stream)),
         secrets: Some(std::sync::Arc::new(Keychain("YBY CAD agent chat"))),

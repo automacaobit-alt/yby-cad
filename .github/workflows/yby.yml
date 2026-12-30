@@ -162,6 +162,9 @@ jobs:
             pacotes: -p solidcraft-ui-egui
           - nome: linha de comando
             pacotes: -p solidcraft-cli
+          - nome: programa do PC
+            pacotes: -p solidcraft --no-default-features --features raytrace-cpu,bundled-render-library,profile,mesh-convert,cadir,solidcore
+            so_programa: true
           # O que a versao do celular tem de diferente, sem esperar as duas horas dela.
           - nome: celular
             pacotes: -p solidcraft-engine --target wasm32-unknown-unknown --features solidcraft-engine/bundled-render-library,solidcraft-engine/raytrace-cpu
