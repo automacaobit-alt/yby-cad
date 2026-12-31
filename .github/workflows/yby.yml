@@ -8,7 +8,7 @@ on:
       tarefa:
         description: O que fazer
         type: choice
-        options: [testes, programa, os dois, arquivos, instalador, navegador, fotos, calculo, conferir, android]
+        options: [testes, programa, os dois, arquivos, instalador, navegador, empacotar, fotos, calculo, conferir, android]
         default: testes
       testes:
         description: Quais testes rodar
@@ -388,11 +388,52 @@ jobs:
           key: programa-${{ runner.os }}-${{ github.run_id }}-${{ github.run_attempt }}
 
   # A versao que abre no navegador do celular ou do tablet (etapa 8a). So compila: nao publica nada.
-  navegador:
-    name: Versao de navegador
+  # Duas maquinas: esta compila; a outra adapta e encolhe, com a memoria toda para isso. Se a
+  # segunda falhar, a tarefa "empacotar" repete so ela.
+  navegador_codigo:
+    name: Codigo do navegador
     if: inputs.tarefa == 'navegador'
     runs-on: ubuntu-24.04
+    timeout-minutes: 200
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Abrir espaco e memoria
+        run: |
+          sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc /usr/local/.ghcup
+          sudo swapoff -a || true
+          sudo fallocate -l 16G /swap-yby && sudo chmod 600 /swap-yby
+          sudo mkswap /swap-yby && sudo swapon /swap-yby
+          df -h / ; free -h ; nproc
+      - name: Compilar
+        env:
+          # Com 3, a maquina ja ficou sem resposta e o GitHub a derrubou.
+          CARGO_BUILD_JOBS: "2"
+        run: |
+          pedido=(build --target=wasm32-unknown-unknown --manifest-path apps/solidcraft-web/Cargo.toml --profile web-release --locked
+            --bin solidcraft-web --no-default-features --features raytrace-cpu,bundled-render-library,profile,mesh-convert,cadir,solidcore)
+          nice -n 19 ionice -c 3 cargo "${pedido[@]}"
+          mkdir pronto
+          cargo "${pedido[@]}" --message-format=json | jq -c 'select(.reason == "compiler-artifact" and .target.name == "solidcraft-web" and (.target.kind | index("bin")))' > pronto/mensagens.json
+          test "$(wc -l < pronto/mensagens.json)" = 1
+          cp "$(jq -r '.filenames[] | select(endswith(".wasm"))' pronto/mensagens.json)" pronto/solidcraft-web.wasm
+          ls -l pronto
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: YBY-CAD-navegador-codigo
+          path: pronto
+          if-no-files-found: error
+          retention-days: 3
+
+  # Com a tarefa "empacotar", usa o ultimo codigo compilado, sem compilar de novo.
+  navegador:
+    name: Versao de navegador
+    needs: navegador_codigo
+    if: ${{ !cancelled() && (needs.navegador_codigo.result == 'success' || inputs.tarefa == 'empacotar') }}
+    runs-on: ubuntu-24.04
     timeout-minutes: 350
+    permissions:
+      contents: read
+      actions: read
     outputs:
       entregue: ${{ steps.entregar.outcome }}
     steps:
@@ -401,7 +442,11 @@ jobs:
         run: |
           sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc /usr/local/.ghcup /opt/hostedtoolcache /usr/share/swift
           sudo swapoff -a || true
-          sudo fallocate -l 16G /swap-yby && sudo chmod 600 /swap-yby
+          # O que vai para o disco passa antes por uma memoria comprimida, bem mais rapida que ele.
+          for ajuste in compressor=lz4 max_pool_percent=35 enabled=Y; do
+            echo "${ajuste#*=}" | sudo tee "/sys/module/zswap/parameters/${ajuste%%=*}" || true
+          done
+          sudo fallocate -l 24G /swap-yby && sudo chmod 600 /swap-yby
           sudo mkswap /swap-yby && sudo swapon /swap-yby
           df -h / ; free -h ; nproc
       - name: Instalar o trunk
@@ -436,14 +481,42 @@ jobs:
           printf '\0asm\1\0\0\0' > "$RUNNER_TEMP/vazio.wasm"
           "$pasta/wasm-opt" --output="$RUNNER_TEMP/vazio-menor.wasm" -Oz "$RUNNER_TEMP/vazio.wasm"
           test -s "$RUNNER_TEMP/vazio-menor.wasm"
-      - name: Compilar a versao de navegador
-        working-directory: apps/solidcraft-web
+      - name: Buscar o codigo compilado
         env:
-          # Com 3, a maquina ja ficou sem resposta e o GitHub a derrubou.
-          CARGO_BUILD_JOBS: "2"
-        run: >-
-          nice -n 19 ionice -c 3 trunk build --release --public-url ./ --no-default-features
-          --features raytrace-cpu,bundled-render-library,profile,mesh-convert,cadir,solidcore
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          run='${{ github.run_id }}'
+          if [ '${{ inputs.tarefa }}' = empacotar ]; then
+            run=$(gh api "repos/$GITHUB_REPOSITORY/actions/artifacts?name=YBY-CAD-navegador-codigo&per_page=20" --jq '[.artifacts[] | select(.expired | not)] | sort_by(.created_at) | last | .workflow_run.id')
+          fi
+          echo "codigo da rodada $run"
+          gh run download "$run" -R "$GITHUB_REPOSITORY" -n YBY-CAD-navegador-codigo -D "$RUNNER_TEMP/pronto"
+          destino=$(jq -r '.filenames[] | select(endswith(".wasm"))' "$RUNNER_TEMP/pronto/mensagens.json")
+          mkdir -p "$(dirname "$destino")"
+          mv "$RUNNER_TEMP/pronto/solidcraft-web.wasm" "$destino"
+          ls -l "$destino"
+      # O wasm-bindgen que o trunk baixa e feito com a musl, cuja reserva de memoria e lenta com
+      # varios trabalhos ao mesmo tempo. A mesma versao, feita aqui, usa a do sistema.
+      - name: Fazer o wasm-bindgen
+        run: |
+          versao=$(grep -A1 '^name = "wasm-bindgen"$' Cargo.lock | sed -n 's/^version = "\(.*\)"$/\1/p')
+          cargo install wasm-bindgen-cli --version "$versao" --locked --root "$HOME/.local"
+          echo "CARGO_REAL=$(command -v cargo)" >> "$GITHUB_ENV"
+          echo "WEB_PRONTO=$RUNNER_TEMP/pronto" >> "$GITHUB_ENV"
+          install -m 755 packaging/android/cargo-pronto.sh "$HOME/.local/bin/cargo"
+          "$HOME/.local/bin/wasm-bindgen" --version
+      - name: Adaptar e encolher
+        working-directory: apps/solidcraft-web
+        # Um teto de memoria para a montagem: sem ele a maquina ficava sem resposta e o GitHub a
+        # derrubava, sem nada guardado.
+        run: |
+          teto=$(( $(awk '/MemTotal/ {print $2}' /proc/meminfo) - 2097152 ))
+          (while sleep 120; do date +%T; free -m | tail -n 2; ps -eo comm,rss,etime --sort=-rss | sed -n 2,3p; done) &
+          vigia=$!
+          trap 'kill "$vigia" 2>/dev/null || true' EXIT
+          sudo -E systemd-run --scope --quiet --uid="$(id -u)" --gid="$(id -g)" -p MemoryMax="${teto}K" -p OOMPolicy=continue \
+            env "PATH=$PATH" "HOME=$HOME" trunk build --release --public-url ./ --no-default-features \
+            --features raytrace-cpu,bundled-render-library,profile,mesh-convert,cadir,solidcore
       - name: Guardar o que faltou encolher
         if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
