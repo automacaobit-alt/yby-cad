@@ -417,6 +417,7 @@ jobs:
           test "$(wc -l < pronto/mensagens.json)" = 1
           cp "$(jq -r '.filenames[] | select(endswith(".wasm"))' pronto/mensagens.json)" pronto/solidcraft-web.wasm
           ls -l pronto
+          python3 -I packaging/android/confere-imports.py pronto/solidcraft-web.wasm
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: YBY-CAD-navegador-codigo

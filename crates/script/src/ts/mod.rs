@@ -22,11 +22,11 @@
 //! The Rhai runtime beside it ([`crate::Runtime`]) stays as it is until TypeScript has proven
 //! itself (the owner's call on RFC #32260); nothing new goes on it.
 
-// QuickJS runs the scripts where rquickjs-sys has bindings for the target; the targets listed here
+// QuickJS runs the scripts where rquickjs-sys has bindings and a C library for the target; the targets listed here
 // (the same list as the rquickjs dependency's in Cargo.toml) get a runtime that refuses every run.
-#[cfg(not(any(all(target_os = "windows", target_arch = "x86"), target_os = "freebsd")))]
+#[cfg(not(any(all(target_os = "windows", target_arch = "x86"), target_os = "freebsd", target_arch = "wasm32")))]
 mod run;
-#[cfg(any(all(target_os = "windows", target_arch = "x86"), target_os = "freebsd"))]
+#[cfg(any(all(target_os = "windows", target_arch = "x86"), target_os = "freebsd", target_arch = "wasm32"))]
 #[path = "unavailable.rs"]
 mod run;
 mod strip;
