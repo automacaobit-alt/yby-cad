@@ -156,6 +156,25 @@ fn a_narrow_window_hides_the_browser_and_its_button_shows_it_again() {
     assert_eq!(h.app.prefs(), prefs, "the preferences and the panel layout are untouched");
 }
 
+/// On a phone the Assistant opened behind a button, and asking for it again was refused.
+#[test]
+fn the_assistant_shows_in_a_narrow_window_when_asked_for() {
+    let mut h = sample(407.0, 880.0);
+    let shown = |h: &Harness| h.app.agent_chat.open && !h.app.shell.small_window.hides("assistant");
+    h.app.start("ui.assistant");
+    h.frames(6);
+    assert!(shown(&h), "it opens in view");
+    assert!(h.app.shell.small_window.revealed.contains("assistant"), "though the window is narrow");
+    click(&mut h, "small_window:assistant");
+    assert!(!shown(&h), "its button hides it");
+    h.app.start("ui.assistant");
+    h.frames(6);
+    assert!(shown(&h), "asked for again, it is back");
+    h.app.start("ui.assistant");
+    h.frames(6);
+    assert!(!h.app.agent_chat.open, "and once more closes it");
+}
+
 #[test]
 fn a_shortcut_works_right_after_a_click_on_a_hidden_panels_button() {
     let mut h = sample(480.0, 720.0);

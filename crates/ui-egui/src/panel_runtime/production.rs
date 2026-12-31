@@ -1343,8 +1343,13 @@ pub(crate) fn sized_panels(app: &crate::SolveApp) -> Option<SizedPanels> {
     integration.production.as_ref()?;
     let layout = integration.runtime().layout().layout();
     let registry = integration.runtime().layout().registry();
-    // The History's tab icon is the Browser's; its button shows the History bar's Play instead.
-    let icon = |product: Product| if product == Product::History { "play" } else { product.icon() };
+    // The History's tab icon is the Browser's; its button shows the History bar's Play instead,
+    // and the Assistant's the application bar's.
+    let icon = |product: Product| match product {
+        Product::History => "play",
+        Product::Assistant => "assistant",
+        _ => product.icon(),
+    };
     let waits = |product: Product| product == Product::Assistant && app.agent_chat.awaits_answer();
     let sized = |product: Product| SizedPanel { id: product.id(), icon: icon(product), title_key: product.title_key(), waits: waits(product) };
     let open = |id: &InstanceId| {

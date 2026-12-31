@@ -160,6 +160,12 @@ impl Fit {
         self.hidden.iter().any(|panel| panel.id == id) && !self.revealed.contains(id)
     }
 
+    /// Show the panel `id` whatever the window's size: the person asked for it by name. Call it
+    /// before the panel opens; [`update`] forgets it when the window hides nothing.
+    pub(crate) fn reveal(&mut self, id: &'static str) {
+        self.revealed.insert(id);
+    }
+
     /// Show a hidden panel again, or hide it again.
     pub(crate) fn toggle(&mut self, id: &'static str) {
         if !self.revealed.remove(id) && self.hidden.iter().any(|panel| panel.id == id) {

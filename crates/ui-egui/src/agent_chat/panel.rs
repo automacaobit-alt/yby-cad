@@ -461,7 +461,12 @@ fn toggle_or_reveal(app: &mut SolveApp, only_show: bool) {
         let layout = runtime.layout().layout();
         let panel = layout.instances.iter().find(|panel| panel.kind.0 == "solidcraft.assistant")?;
         let section = layout.containing(&panel.id).ok();
-        let reveal = !app.agent_chat.open || !panel.requested_open || section.is_some_and(|section| section.collapsed || section.active != panel.id);
+        // A narrow window (a phone) holds the panel back: asking for it shows it.
+        let held_back = app.shell.small_window.hides(&panel.id.0);
+        let reveal = !app.agent_chat.open
+            || !panel.requested_open
+            || held_back
+            || section.is_some_and(|section| section.collapsed || section.active != panel.id);
         let mutations = if reveal {
             let section = section.map_or_else(|| panel.memory.section.clone(), |section| section.id.clone());
             let mut mutations = Vec::new();
@@ -483,6 +488,7 @@ fn toggle_or_reveal(app: &mut SolveApp, only_show: bool) {
         let was_open = app.agent_chat.open;
         if reveal {
             app.agent_chat.open = true;
+            app.shell.small_window.reveal("assistant");
         }
         if let Err(reason) = app.dispatch_panel_layout(action) {
             app.agent_chat.open = was_open;
